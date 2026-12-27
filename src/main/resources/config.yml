@@ -5,7 +5,7 @@
 # ai có tệp này có thể giả làm server của bạn.
 
 # Phiên bản định dạng config. Plugin tự nâng cấp (có sao lưu config.yml.bak-v<N>); đừng sửa tay số này.
-config-version: 2
+config-version: 3
 
 handshake:
   # Khóa nào dùng để ký (0 - 255). Đổi số này CẦN KHỞI ĐỘNG LẠI server (/legendary reload không áp dụng).
@@ -43,11 +43,21 @@ alerts:
   # Ghi mỗi mod bị cảnh báo vào plugins/LegendaryPluginAddon/flagged-mods.log (ghi bất đồng bộ).
   log-to-file: true
 
-# Giấu rương/thùng/ender chest khỏi người chơi ở xa, trả về đúng khối thật khi họ đến gần.
-# Dùng cùng kỹ thuật các plugin chống x-ray (như Orebfuscator) dùng cho quặng, áp dụng cho container.
-# Tác dụng với MỌI client xem bản đồ từ xa, không chỉ người có cài mod LegendaryMod.
+# AntiESP độc lập: dùng API Paper, không yêu cầu cài Raytrace / PacketEvents / ProtocolLib.
+anti-esp:
+  entity-occlusion:
+    enabled: true
+    # Khoảng cách tối đa rà soát entity bị vật cản che khuất (8 - 128 block).
+    max-distance: 64
+    # Chu kỳ kiểm tra entity (2 - 40 tick). Thấp hơn giảm pop-in nhưng tốn CPU hơn.
+    update-interval-ticks: 10
+  interaction-guard:
+    enabled: true
+
+# Legacy visual disguise: chỉ đổi block hiển thị qua sendBlockChange SAU khi chunk đã gửi.
+# KHÔNG lọc chunk packet hoặc block-entity NBT; không được coi là Storage-ESP protection.
 container-guard:
-  enabled: true
+  enabled: false
   # Khoảng cách (khối) để lộ ra khối thật khi người chơi đến gần.
   reveal-radius: 12
   # Bao lâu kiểm tra lại khoảng cách một lần cho mỗi người chơi (tick, 20 tick = 1 giây).

@@ -35,6 +35,10 @@ public final class Settings {
     private final boolean gateRevertOnHeartbeatFailure;
     private final int gateMessageCooldownSeconds;
     private final Component gatePendingMessage;
+    private final boolean entityOcclusionEnabled;
+    private final int entityOcclusionRange;
+    private final int entityOcclusionIntervalTicks;
+    private final boolean interactionGuardEnabled;
 
     private Settings(int timeoutSeconds, int heartbeatMinutes, boolean kickIfMissingMod,
                      int maxListedMods, boolean notifyConsole, boolean notifyMissingMod, boolean logToFile,
@@ -43,7 +47,9 @@ public final class Settings {
                      int containerGuardRevealRadius, int containerGuardCheckIntervalTicks, int containerGuardPlaceNotifyRadius,
                      int containerGuardCatchupRadiusChunks,
                      int keyId, boolean gateEnabled, boolean gateRevertOnHeartbeatFailure,
-                     int gateMessageCooldownSeconds, Component gatePendingMessage) {
+                     int gateMessageCooldownSeconds, Component gatePendingMessage,
+                     boolean entityOcclusionEnabled, int entityOcclusionRange,
+                     int entityOcclusionIntervalTicks, boolean interactionGuardEnabled) {
         this.timeoutSeconds = timeoutSeconds;
         this.heartbeatMinutes = heartbeatMinutes;
         this.kickIfMissingMod = kickIfMissingMod;
@@ -66,6 +72,10 @@ public final class Settings {
         this.gateRevertOnHeartbeatFailure = gateRevertOnHeartbeatFailure;
         this.gateMessageCooldownSeconds = gateMessageCooldownSeconds;
         this.gatePendingMessage = gatePendingMessage;
+        this.entityOcclusionEnabled = entityOcclusionEnabled;
+        this.entityOcclusionRange = entityOcclusionRange;
+        this.entityOcclusionIntervalTicks = entityOcclusionIntervalTicks;
+        this.interactionGuardEnabled = interactionGuardEnabled;
     }
 
     public static Settings from(FileConfiguration config) {
@@ -83,7 +93,7 @@ public final class Settings {
                         "<red>Server yêu cầu bạn cài mod LegendaryPlugin Add-on để vào chơi.</red>")),
                 mini.deserialize(config.getString("messages.kick-invalid-mod",
                         "<red>Mod LegendaryPlugin Add-on của bạn không hợp lệ hoặc đã cũ.</red>")),
-                config.getBoolean("container-guard.enabled", true),
+                config.getBoolean("container-guard.enabled", false),
                 parseMaterials(config.getStringList("container-guard.container-types"), DEFAULT_CONTAINER_TYPES),
                 parseMaterial(config.getString("container-guard.disguise-material", "STONE"), Material.STONE),
                 clamp(config.getInt("container-guard.reveal-radius", 12), 4, 48),
@@ -94,7 +104,11 @@ public final class Settings {
                 config.getBoolean("verification-gate.enabled", true),
                 config.getBoolean("verification-gate.revert-on-heartbeat-failure", false),
                 clamp(config.getInt("verification-gate.message-cooldown-seconds", 3), 1, 60),
-                mini.deserialize(config.getString("messages.verification-pending", DEFAULT_PENDING_MESSAGE)));
+                mini.deserialize(config.getString("messages.verification-pending", DEFAULT_PENDING_MESSAGE)),
+                config.getBoolean("anti-esp.entity-occlusion.enabled", true),
+                clamp(config.getInt("anti-esp.entity-occlusion.max-distance", 64), 8, 128),
+                clamp(config.getInt("anti-esp.entity-occlusion.update-interval-ticks", 10), 2, 40),
+                config.getBoolean("anti-esp.interaction-guard.enabled", true));
     }
 
     static final String DEFAULT_PENDING_MESSAGE =
@@ -204,6 +218,22 @@ public final class Settings {
 
     public int containerGuardPlaceNotifyRadius() {
         return containerGuardPlaceNotifyRadius;
+    }
+
+    public boolean entityOcclusionEnabled() {
+        return entityOcclusionEnabled;
+    }
+
+    public int entityOcclusionRange() {
+        return entityOcclusionRange;
+    }
+
+    public int entityOcclusionIntervalTicks() {
+        return entityOcclusionIntervalTicks;
+    }
+
+    public boolean interactionGuardEnabled() {
+        return interactionGuardEnabled;
     }
 
     /** keyId của khóa Ed25519 dùng để ký challenge (0..255). Đổi giá trị này cần KHỞI ĐỘNG LẠI, /legendary reload không áp dụng. */

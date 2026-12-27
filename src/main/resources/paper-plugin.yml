@@ -2,17 +2,6 @@ name: LegendaryPluginAddon
 version: '${project.version}'
 main: com.legendary.addon.LegendaryAddonPlugin
 api-version: '1.21.4'
-description: LegendaryPlugin Add-on - xác thực LegendaryMod, Verification Gate và tích hợp AntiESP packet-level.
+description: LegendaryPlugin Add-on - xác thực LegendaryMod, Verification Gate và Standalone AntiESP trên Paper API.
 authors:
   - LegendaryMod Team
-
-dependencies:
-  server:
-    Raytrace:
-      load: BEFORE
-      required: false
-      join-classpath: true
-    packetevents:
-      load: BEFORE
-      required: false
-      join-classpath: true

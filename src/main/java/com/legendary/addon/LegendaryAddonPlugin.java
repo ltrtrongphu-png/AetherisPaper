@@ -23,6 +23,7 @@ public final class LegendaryAddonPlugin extends JavaPlugin {
     public static final String PERM_BYPASS = "legendary.addon.bypass.handshake";
     /** Bỏ qua riêng việc giấu rương/thùng (container-guard) - thấy container thật ngay, không cần lại gần. */
     public static final String PERM_CONTAINER_BYPASS = "legendary.addon.bypass.containerguard";
+    public static final String PERM_ANTIESP_BYPASS = "legendary.addon.bypass.antiesp";
 
     private volatile Settings settings;
     private AllowlistManager allowlist;
@@ -30,8 +31,8 @@ public final class LegendaryAddonPlugin extends JavaPlugin {
     private HandshakeService service;
     private ContainerGuardManager containerGuard;
     private VerificationGateListener gateListener;
-    private RaytraceBridge raytrace;
-    private PacketEventsBridge packetEvents;
+    private EntityOcclusionManager entityOcclusion;
+    private InteractionGuardListener interactionGuard;
 
     @Override
     public void onEnable() {
@@ -98,15 +99,16 @@ public final class LegendaryAddonPlugin extends JavaPlugin {
         }
         service = new HandshakeService(this, allowlist, notifier, identity);
 
-        // Optional packet-level AntiESP provider. Raytrace owns the actual masking pipeline;
-        // PacketEvents is used in read-only MONITOR mode for per-player packet diagnostics.
-        raytrace = new RaytraceBridge(this);
-        raytrace.refresh();
-        getServer().getPluginManager().registerEvents(raytrace, this);
-        packetEvents = new PacketEventsBridge(this);
-        packetEvents.start();
+        // Standalone AntiESP layer: Paper API only; no companion plugin is required.
+        entityOcclusion = new EntityOcclusionManager(this);
+        entityOcclusion.applySettings(settings);
+        getServer().getPluginManager().registerEvents(entityOcclusion, this);
+        interactionGuard = new InteractionGuardListener(this);
+        interactionGuard.applySettings(settings);
+        getServer().getPluginManager().registerEvents(interactionGuard, this);
 
-        containerGuard = new ContainerGuardManager(this, raytrace);
+        // Legacy visual disguise only; it is not a chunk or block-entity packet filter.
+        containerGuard = new ContainerGuardManager(this);
         containerGuard.applySettings(settings);
 
         Messenger messenger = getServer().getMessenger();
@@ -146,8 +148,8 @@ public final class LegendaryAddonPlugin extends JavaPlugin {
         if (containerGuard != null) {
             containerGuard.shutdown();
         }
-        if (packetEvents != null) {
-            packetEvents.shutdown();
+        if (entityOcclusion != null) {
+            entityOcclusion.shutdown();
         }
         // Ghi nốt dữ liệu còn chờ: task async của plugin bị hủy ngay khi plugin tắt.
         if (allowlist != null) {
@@ -210,6 +212,12 @@ public final class LegendaryAddonPlugin extends JavaPlugin {
                     if (containerGuard != null) {
                         containerGuard.applySettings(result);
                     }
+                    if (entityOcclusion != null) {
+                        entityOcclusion.applySettings(result);
+                    }
+                    if (interactionGuard != null) {
+                        interactionGuard.applySettings(result);
+                    }
                 }
                 callback.accept(message);
             });
@@ -228,12 +236,12 @@ public final class LegendaryAddonPlugin extends JavaPlugin {
         return containerGuard;
     }
 
-    public RaytraceBridge raytrace() {
-        return raytrace;
+    public EntityOcclusionManager entityOcclusion() {
+        return entityOcclusion;
     }
 
-    public PacketEventsBridge packetEvents() {
-        return packetEvents;
+    public InteractionGuardListener interactionGuard() {
+        return interactionGuard;
     }
 
     private void registerPermissions() {
@@ -242,11 +250,12 @@ public final class LegendaryAddonPlugin extends JavaPlugin {
         addPermission(manager, PERM_NOTIFY, "Nhận cảnh báo mod chưa được duyệt", PermissionDefault.OP);
         addPermission(manager, PERM_BYPASS, "Bỏ qua việc xác minh mod (handshake)", PermissionDefault.FALSE);
         addPermission(manager, PERM_CONTAINER_BYPASS, "Thấy container thật ngay, không bị giấu/chờ lại gần", PermissionDefault.OP);
+        addPermission(manager, PERM_ANTIESP_BYPASS, "Bỏ qua lớp Entity Occlusion và Interaction Guard", PermissionDefault.OP);
     }
 
     private void unregisterPermissions() {
         PluginManager manager = getServer().getPluginManager();
-        for (String name : new String[]{PERM_ADMIN, PERM_NOTIFY, PERM_BYPASS, PERM_CONTAINER_BYPASS}) {
+        for (String name : new String[]{PERM_ADMIN, PERM_NOTIFY, PERM_BYPASS, PERM_CONTAINER_BYPASS, PERM_ANTIESP_BYPASS}) {
             Permission permission = manager.getPermission(name);
             if (permission != null) {
                 manager.removePermission(permission);

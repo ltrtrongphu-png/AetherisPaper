@@ -1,8 +1,7 @@
 # LegendaryPlugin Add-on (Paper 1.21.4+) v4.0.0
 
 Plugin Paper xác thực client **LegendaryMod**, đối chiếu allowlist, cảnh báo staff, chặn người chơi chưa
-xác minh tương tác với thế giới (Verification Gate), và giấu rương/thùng khỏi hack xem bản đồ từ xa
-(ContainerGuard). Giao thức mạng: **v4** (không tương thích v3; mod và plugin phải cùng bản 4.0.0).
+xác minh tương tác với thế giới (Verification Gate), và bổ sung Entity Occlusion / Interaction Guard độc lập trên Paper API. ContainerGuard cũ chỉ còn là ngụy trang hiển thị phụ. Giao thức mạng: **v4** (không tương thích v3; mod và plugin phải cùng bản 4.0.0).
 
 ## Nền tảng và phiên bản hỗ trợ
 
@@ -58,59 +57,80 @@ Lỗi bất ngờ trong gate luôn **đóng** (hạn chế người chơi, khôn
       revert-on-heartbeat-failure: false
       message-cooldown-seconds: 3
 
-Gate xét theo "đã nộp báo cáo hợp lệ", **không** theo allowlist (mod lạ chỉ báo staff). Khi chỉ dùng ContainerGuard
-fallback, người PENDING không được fallback gửi lại block container thật. Trong world được Raytrace bảo vệ, AntiESP
-hoạt động theo tầm nhìn hợp lệ chứ không theo trạng thái xác minh: block/container mà client được phép nhìn thấy vẫn
-có thể đến client PENDING. Verification Gate chặn hành động tương tác; nó không phải một lớp xác thực packet riêng.
+Gate xét theo "đã nộp báo cáo hợp lệ", **không** theo allowlist (mod lạ chỉ báo staff). Entity Occlusion và
+Interaction Guard là hai lớp riêng; chúng không lọc chunk hoặc block-entity NBT. Verification Gate chặn hành động
+tương tác, nhưng không phải packet firewall và không thể bảo đảm PENDING không nhận dữ liệu thế giới.
 
-## AntiESP packet-level integration
+## Standalone AntiESP (không phụ thuộc plugin khác)
 
-LegendaryPaper can delegate the actual packet masking to the standalone **Raytrace** engine. This is the recommended
-protection path for hidden terrain, containers, block-entity/NBT, ores, entities, entity metadata/equipment,
-lighting, particles, sounds and hidden block activity.
+LegendaryPaper không khai báo hoặc yêu cầu Raytrace, PacketEvents hay ProtocolLib. Lớp AntiESP hiện dùng trực tiếp Paper API:
 
-1. Install a Paper/Folia build of [Raytrace](https://modrinth.com/plugin/n1FzYQnj) separately in `plugins/`.
-   Raytrace currently advertises support for Minecraft 1.21.x and 26.x. Its license is **GPL-3.0-only**; keep its
-   own jar, source and license notices intact. LegendaryPaper does not bundle or copy Raytrace source.
-2. Configure Raytrace's own `config.yml` under `worlds:` for every world that must be protected
-   (for example `world`, `world_nether`, and `world_the_end`). Raytrace only protects worlds enabled in that file.
-3. Restart the server. LegendaryPaper discovers the published `RaytraceAPI` through the provider's class loader.
-   For worlds where `RaytraceAPI.isWorldProtected(world)` is true, the old fake-block ContainerGuard deliberately
-   stands down so it cannot race or overwrite Raytrace's packet output.
-4. Run `/legendary antiesp`. It reports whether the Raytrace API is active and whether the current player's world
-   is protected. After teleport/world changes, LegendaryPaper asks the provider to reset that player's visibility state.
+- **Entity Occlusion:** hủy `PlayerTrackEntityEvent` khi entity bị vật cản che khuất, ngăn lần bắt đầu track đó gửi entity tới người chơi. Với entity đã từng được hiển thị, plugin rà soát line-of-sight theo chu kỳ và ẩn/hiện lại bằng API `Player#hideEntity` / `showEntity`.
+- **Interaction Guard:** raytrace từ mắt nhân vật thật tới block/entity được tương tác hoặc tấn công; đồng thời tôn trọng các thuộc tính reach `BLOCK_INTERACTION_RANGE` / `ENTITY_INTERACTION_RANGE` của Paper. Lớp này ngăn tương tác xuyên tường hoặc tương tác từ camera FreeCam khi nhân vật thật vẫn đứng sau vật cản.
+- **Paper Anti-Xray:** sử dụng obfuscation tích hợp cho quặng và block cấu hình. Đây là chức năng native của Paper, không phải plugin phụ; cấu hình theo world và cần restart để áp dụng.
+- **Không dò FreeCam trực tiếp:** camera client-side không gửi vị trí camera về server. Plugin chỉ có thể bảo vệ những dữ liệu và hành động server còn kiểm soát.
 
-Optional packet diagnostics:
+### Cấu hình Paper Anti-Xray
 
-- Install [PacketEvents](https://modrinth.com/plugin/packetevents) **2.15.1 or newer** separately in `plugins/`.
-  PacketEvents 2.15.1 includes 26.4 support and fixes to packet handling. Its license is **GPL-3.0-only**; its jar is
-  not bundled by LegendaryPaper.
-- LegendaryPaper registers a read-only PacketEvents `MONITOR` listener when the plugin is present. It counts
-  outbound chunk, block update, block-entity, entity spawn/state and hidden-activity packet families per player.
-- Use `/legendary packets <player>` to inspect those counters. The listener does **not** cancel or rewrite packets;
-  it is telemetry, not a second filtering engine. Counters reset when the player disconnects.
+Trong `config/paper-world-defaults.yml`, bật Anti-Xray cho world mặc định (mỗi world có thể override bằng file cấu hình riêng):
 
-When Raytrace is not installed, LegendaryPaper keeps the legacy ContainerGuard fallback for configured containers.
-That fallback still uses `Player#sendBlockChange` after the real chunk is sent and **is not packet-level AntiESP**.
-Do not claim full ESP protection for worlds not protected by Raytrace. PacketEvents telemetry alone does not hide data.
+```yaml
+anticheat:
+  anti-xray:
+    enabled: true
+    engine-mode: 2
+    max-block-height: 64
+    update-radius: 2
+    use-permission: false
+    hidden-blocks:
+      - copper_ore
+      - deepslate_copper_ore
+      - gold_ore
+      - deepslate_gold_ore
+      - iron_ore
+      - deepslate_iron_ore
+      - coal_ore
+      - deepslate_coal_ore
+      - lapis_ore
+      - deepslate_lapis_ore
+      - diamond_ore
+      - deepslate_diamond_ore
+      - redstone_ore
+      - deepslate_redstone_ore
+      - emerald_ore
+      - deepslate_emerald_ore
+    replacement-blocks:
+      - chest
+      - stone
+      - deepslate
+      - netherrack
+      - andesite
+```
 
-### AntiESP operational limits
+- `engine-mode: 1` nhẹ hơn; `2` thay cả hidden-blocks và replacement-blocks bằng hidden-blocks ngẫu nhiên; `3` hoạt động tương tự mode 2 nhưng randomize theo từng lớp chunk và có thể giảm lưu lượng khi join. Cần benchmark với world và số người chơi thực tế.
+- `max-block-height` phải phù hợp tầng quặng của world và là bội số 16.
+- PaperMC docs cho phép đưa `chest` vào `replacement-blocks` (không phải `hidden-blocks`) để obfuscate buried treasure. Điều này không đồng nghĩa mọi block entity hoặc mọi NBT của chest/shulker/spawner/hopper đều được lọc.
+- Paper Anti-Xray không phải bộ lọc tổng quát cho mọi block entity. Không được suy ra sound, particle hay PieRay đều đã bị chặn chỉ vì engine-mode bật.
+- Phải cấu hình từng world cần bảo vệ; không giả định một file defaults ghi đè mọi thiết lập per-world.
 
-Raytrace's visibility engine and self-checks are maintained by its own project. Review its world configuration,
-startup self-check summary and performance settings on the actual server. In particular:
+### Bảo vệ seed
 
-- Enable protection separately for each world; unlisted worlds are not protected.
-- A client can legitimately read data that the server has sent because it is visible to that client.
-- Packet counters are observations only; they do not prove that no sensitive packet escaped.
-- Do not run a second plugin that rewrites the same chunk/entity packets unless packet ordering and compatibility
-  have been verified. Double masking can cause false blocks, stale entity state and broken interactions.
-- Paper Anti-Xray remains suitable for native ore obfuscation, but do not stack multiple terrain-mask engines in the
-  same world without testing their packet order and reveal behavior.
+Với world chưa tạo hết địa hình, có thể cân nhắc `feature-seeds.generate-random-seeds-for-all: true` trong cấu hình Paper của world và cấu hình structure seeds tương ứng. Các thiết lập này chủ yếu ảnh hưởng chunk/structure được tạo sau đó, không thay đổi địa hình đã sinh. Tên và vị trí cấu hình seed phụ thuộc nhánh Paper; trên nhánh 26.4 có mục `structure-seeds` riêng và đã có báo cáo lỗi khi bật đồng thời random feature seeds với structure-seeds. Kiểm tra log khởi động và cấu hình world sau khi restart trước khi triển khai.
+
+### Giới hạn bảo vệ hiện tại
+
+- Entity Occlusion chỉ lọc entity tracker, không sửa chunk packet hoặc block-entity NBT.
+- Interaction Guard ngăn tương tác từ góc nhìn không khớp với mắt nhân vật thật; nó không chứng minh người chơi không bật FreeCam.
+- Paper Anti-Xray xử lý block obfuscation theo cấu hình. Storage-ESP/PieRay dựa trên tile-entity data, âm thanh, particle hoặc debug telemetry chưa được bảo đảm triệt tiêu hoàn toàn bằng public Paper API.
+- `ContainerGuard` cũ dùng `Player#sendBlockChange` sau khi chunk đã gửi. Nó chỉ là visual disguise phụ, không phải packet-level AntiESP và mặc định đã tắt.
+- Nether Roof/bedrock masking và packet-level masking toàn diện cho chest/shulker/spawner cần một bộ lọc packet riêng trong plugin, được kiểm thử theo từng dòng Minecraft; các phần này chưa được tuyên bố hoàn tất ở bản hiện tại.
+- Rà soát entity có độ trễ theo `update-interval-ticks`; giảm interval giúp pop-in ít hơn nhưng tăng CPU. Cần kiểm thử trên server thực trước khi bật cho toàn bộ người chơi.
+- CI chỉ kiểm chứng compile/unit tests; không thay thế kiểm thử FreeCam/ESP thực tế, packet capture, benchmark người chơi đông hoặc kiểm tra chunk desync.
 
 ## Lệnh (`/legendary`, alias `/lg`, `/laddon`, `/modguard`) - quyền `legendary.addon.admin`
 
 `reload`, `info <người>` (hiện PENDING/VERIFIED), `allow <modid> <sha256|*>`, `disallow <modid> [sha256|*]`,
-`allowall <người>`, `list [modid]`, `guard-status`, `antiesp`, `packets <người chơi>`, `exportkey`.
+`allowall <người>`, `list [modid]`, `guard-status`, `antiesp`, `exportkey`.
 Lệnh dùng Brigadier (có gợi ý tab).
 Đổi `handshake.key-id` cần **khởi động lại**; `reload` chỉ cảnh báo.
 
@@ -138,12 +158,8 @@ plugin dừng.
   Đây là giới hạn bản chất. Gate chỉ buộc **có** một báo cáo hợp lệ, không chứng minh client trung thực.
 - Gate hiện không bao phủ mọi hành vi trong game; một số hành động (ví dụ tấn công thực thể, dùng phương tiện,
   một số sự kiện chất lỏng và lệnh) vẫn cần được rà soát/bổ sung.
-- Trong world Raytrace bảo vệ, dữ liệu client được gửi theo visibility; vật thể thực sự nằm trong tầm nhìn hợp lệ
-  vẫn có thể được client đọc, kể cả người chơi đang PENDING. Không dùng Verification Gate làm lời hứa rằng PENDING
-  sẽ không nhận bất kỳ block/NBT nào.
-- ContainerGuard fallback (chỉ ở world không được Raytrace bảo vệ) vẫn dùng `Player#sendBlockChange` sau khi chunk
-  thật đã được client nhận; **không được coi đây là bảo vệ packet-level chống ESP**. PacketEvents monitor không lọc
-  packet. Muốn che packet-level phải cài Raytrace và bật đúng world trong config của Raytrace.
+- Entity Occlusion chỉ lọc entity tracker; nó không sửa chunk packet hoặc block-entity NBT và không thu hồi tọa độ đã từng được gửi khi entity còn nhìn thấy.
+- ContainerGuard cũ dùng `Player#sendBlockChange` sau khi chunk đã gửi; đó chỉ là visual disguise phụ, mặc định tắt và không phải packet-level AntiESP.
 - OP / người có quyền bypass nhìn thấy rương thật (ContainerGuard cũng bypass cho
   `legendary.addon.bypass.containerguard`).
 - **Folia chưa được xác nhận hỗ trợ**; phải hoàn tất sửa state theo region và chạy test Folia trước khi công bố.

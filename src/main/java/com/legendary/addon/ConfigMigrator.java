@@ -24,7 +24,7 @@ import java.util.List;
  */
 final class ConfigMigrator {
 
-    static final int CURRENT_VERSION = 2;
+    static final int CURRENT_VERSION = 3;
 
     /** Giá trị mặc định cũ (v3.0.0) chứa tên phiên bản Minecraft ghi cứng. Chỉ thay nếu người dùng chưa sửa. */
     static final String OLD_KICK_MISSING_DEFAULT =

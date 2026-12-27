@@ -19,25 +19,13 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Giấu rương/thùng chứa đồ khỏi người chơi ở xa bằng cách gửi một khối giả (ví dụ đá) chỉ cho
- * riêng client của họ (Player#sendBlockChange), không đụng tới khối thật trong thế giới. Khi họ
- * đến đủ gần, server gửi lại đúng khối thật CHO RIÊNG NGƯỜI ĐÓ. Đây là kỹ thuật các plugin
- * chống x-ray (như Orebfuscator) dùng cho quặng; ở đây áp dụng cho rương/thùng.
- *
- * Khác về bản chất so với việc nhận diện mod: cơ chế này hoạt động dựa trên việc SERVER kiểm soát
- * dữ liệu gửi đi, nên có tác dụng với MỌI client xem bản đồ từ xa (ESP, storage finder...), kể cả
- * loại không dùng Fabric mod nào cả - không phụ thuộc việc có phát hiện được client đó hay không.
- *
- * Giới hạn: đây là ngụy trang có thể bị lộ ở các tình huống hiếm (nổ, piston đẩy lộ ra đúng lúc ai
- * đó đang nhìn chằm chằm vào đúng ô đó) - cùng loại giới hạn mà các plugin chống x-ray quặng gặp
- * phải. Một khi đã lộ cho một người trong phiên chơi, vị trí đó giữ nguyên là thật với người đó
- * cho tới khi họ thoát server, vì họ đã thấy thật rồi nên giấu lại cũng không còn ý nghĩa bảo mật
- * mà chỉ gây nhấp nháy khó chịu.
+ * Legacy visual disguise using Player#sendBlockChange after a chunk has been sent.
+ * This is not packet-level AntiESP: the real chunk and block-entity data may already have reached
+ * the client. It is disabled by default and is not Storage-ESP protection.
  */
 public final class ContainerGuardManager {
 
     private final LegendaryAddonPlugin plugin;
-    private final RaytraceBridge raytrace;
 
     /** Vị trí một khối, không giữ tham chiếu World để tránh rò rỉ bộ nhớ khi world unload. */
     private record Pos(String world, int x, int y, int z) {
@@ -71,13 +59,8 @@ public final class ContainerGuardManager {
     private volatile double placeNotifyRadiusSq = 128.0 * 128.0;
     private volatile boolean enabled;
 
-    public ContainerGuardManager(LegendaryAddonPlugin plugin, RaytraceBridge raytrace) {
+    public ContainerGuardManager(LegendaryAddonPlugin plugin) {
         this.plugin = plugin;
-        this.raytrace = raytrace;
-    }
-
-    private boolean delegatedToRaytrace(World world) {
-        return raytrace != null && raytrace.isWorldProtected(world);
     }
 
     public boolean isEnabled() {
@@ -160,10 +143,9 @@ public final class ContainerGuardManager {
         }
     }
 
-    /** PlayerChunkLoadEvent: quét container trong chunk vừa gửi cho người chơi này, giấu nếu cần. */
+    /** Quét container trong một chunk đang tải trên server; caller quyết định lúc quét. */
     public void onChunkLoad(Player player, Chunk chunk) {
-        if (!enabled || player.hasPermission(LegendaryAddonPlugin.PERM_CONTAINER_BYPASS)
-                || delegatedToRaytrace(chunk.getWorld())) {
+        if (!enabled || player.hasPermission(LegendaryAddonPlugin.PERM_CONTAINER_BYPASS)) {
             return;
         }
         UUID id = player.getUniqueId();
@@ -194,7 +176,7 @@ public final class ContainerGuardManager {
 
     /** Người chơi vừa đặt một khối container mới. */
     public void onPlace(Player placer, Location location, BlockData realData) {
-        if (!enabled || !isContainer(realData.getMaterial()) || delegatedToRaytrace(location.getWorld())) {
+        if (!enabled || !isContainer(realData.getMaterial())) {
             return;
         }
         Pos pos = Pos.of(location);
@@ -309,9 +291,6 @@ public final class ContainerGuardManager {
             return;
         }
         Location loc = player.getLocation();
-        if (delegatedToRaytrace(loc.getWorld())) {
-            return;
-        }
         String worldName = loc.getWorld().getName();
         double radiusSq = (double) revealRadius * revealRadius;
         Set<Pos> revealed = revealedTo.computeIfAbsent(id, k -> ConcurrentHashMap.newKeySet());
@@ -320,12 +299,18 @@ public final class ContainerGuardManager {
         while (it.hasNext()) {
             Pos pos = it.next();
             if (!pos.world.equals(worldName)) {
-                continue; // khác thế giới hiện tại của họ, có thể quay lại sau nên không xóa
+                it.remove();
+                continue;
             }
             double dx = (pos.x + 0.5) - loc.getX();
             double dy = (pos.y + 0.5) - loc.getY();
             double dz = (pos.z + 0.5) - loc.getZ();
-            if (dx * dx + dy * dy + dz * dz > radiusSq) {
+            double distanceSquared = dx * dx + dy * dy + dz * dz;
+            if (distanceSquared > (double) (revealRadius + 48) * (revealRadius + 48)) {
+                it.remove();
+                continue;
+            }
+            if (distanceSquared > radiusSq) {
                 continue;
             }
             BlockData real = containers.get(pos);
@@ -342,9 +327,9 @@ public final class ContainerGuardManager {
     public String statusSummary() {
         int pending = pendingByPlayer.values().stream().mapToInt(Set::size).sum();
         int revealed = revealedTo.values().stream().mapToInt(Set::size).sum();
-        return "fallback bật: " + enabled + ", Raytrace API: "
-                + (raytrace == null ? "không kết nối" : raytrace.state())
-                + ", đang theo dõi (giấu): " + pending + ", đã lộ trong phiên: " + revealed
-                + ", tổng container đã biết: " + containers.size() + ", người chơi có tác vụ: " + tasks.size();
+        return "visual-only fallback bật: " + enabled
+                + ", đang theo dõi: " + pending + ", đã lộ trong phiên: " + revealed
+                + ", tổng container đã biết: " + containers.size() + ", người chơi có tác vụ: " + tasks.size()
+                + " (không lọc chunk/NBT packet)";
     }
 }

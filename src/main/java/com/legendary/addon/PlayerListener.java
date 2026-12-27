@@ -1,10 +1,9 @@
 package com.legendary.addon;
 
-import io.papermc.paper.event.packet.PlayerChunkLoadEvent;
-import io.papermc.paper.event.packet.PlayerChunkUnloadEvent;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRegisterChannelEvent;
 
@@ -22,6 +21,7 @@ public final class PlayerListener implements Listener {
     public void onJoin(PlayerJoinEvent event) {
         service.start(event.getPlayer());
         containerGuard.start(event.getPlayer());
+        containerGuard.catchUp(event.getPlayer(), 2);
     }
 
     @EventHandler
@@ -37,14 +37,13 @@ public final class PlayerListener implements Listener {
         containerGuard.stop(event.getPlayer().getUniqueId());
     }
 
-    /** Chunk vừa được GỬI cho một người chơi cụ thể (khác ChunkLoadEvent, cái đó chỉ fire 1 lần cho cả server). */
-    @EventHandler
-    public void onPlayerChunkLoad(PlayerChunkLoadEvent event) {
-        containerGuard.onChunkLoad(event.getPlayer(), event.getChunk());
-    }
-
-    @EventHandler
-    public void onPlayerChunkUnload(PlayerChunkUnloadEvent event) {
-        containerGuard.onChunkUnload(event.getPlayer(), event.getChunk());
+    /** Legacy visual disguise scan only when the player crosses a chunk boundary. */
+    @EventHandler(ignoreCancelled = true)
+    public void onMove(PlayerMoveEvent event) {
+        if (event.getTo() == null || event.getFrom().getWorld() != event.getTo().getWorld()
+                || (event.getFrom().getBlockX() >> 4) != (event.getTo().getBlockX() >> 4)
+                || (event.getFrom().getBlockZ() >> 4) != (event.getTo().getBlockZ() >> 4)) {
+            containerGuard.catchUp(event.getPlayer(), 1);
+        }
     }
 }
