@@ -12,8 +12,10 @@
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <maven.compiler.release>25</maven.compiler.release>
-        <paper.api.version>26.3.build.278-stable</paper.api.version>
+        <!-- Java 21 bytecode keeps one artifact compatible with 1.21.x and newer Java 25 servers. -->
+        <maven.compiler.release>21</maven.compiler.release>
+        <!-- Compile against the oldest supported Paper API; CI also checks newer API lines. -->
+        <paper.api.version>1.21.4-R0.1-SNAPSHOT</paper.api.version>
         <junit.version>5.13.4</junit.version>
     </properties>
 
@@ -28,7 +30,6 @@
         <dependency>
             <groupId>io.papermc.paper</groupId>
             <artifactId>paper-api</artifactId>
-            <!-- Exact stable build for reproducible Paper 26.3 compilation. -->
             <version>${paper.api.version}</version>
             <scope>provided</scope>
         </dependency>
