@@ -6,7 +6,10 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.Reader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -48,10 +51,11 @@ final class ConfigMigrator {
 
         YamlConfiguration defaults = new YamlConfiguration();
         defaults.options().parseComments(true);
-        try (Reader reader = plugin.getTextResource("config.yml")) {
-            if (reader == null) {
-                return new Result(false, version, null, List.of(), "Không tìm thấy config.yml mặc định trong jar, bỏ qua nâng cấp.");
-            }
+        InputStream resource = plugin.getResource("config.yml");
+        if (resource == null) {
+            return new Result(false, version, null, List.of(), "Không tìm thấy config.yml mặc định trong jar, bỏ qua nâng cấp.");
+        }
+        try (Reader reader = new InputStreamReader(resource, StandardCharsets.UTF_8)) {
             defaults.load(reader);
         }
 
