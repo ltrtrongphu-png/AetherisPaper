@@ -37,6 +37,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class ContainerGuardManager {
 
     private final LegendaryAddonPlugin plugin;
+    private final RaytraceBridge raytrace;
 
     /** Vị trí một khối, không giữ tham chiếu World để tránh rò rỉ bộ nhớ khi world unload. */
     private record Pos(String world, int x, int y, int z) {
@@ -70,8 +71,13 @@ public final class ContainerGuardManager {
     private volatile double placeNotifyRadiusSq = 128.0 * 128.0;
     private volatile boolean enabled;
 
-    public ContainerGuardManager(LegendaryAddonPlugin plugin) {
+    public ContainerGuardManager(LegendaryAddonPlugin plugin, RaytraceBridge raytrace) {
         this.plugin = plugin;
+        this.raytrace = raytrace;
+    }
+
+    private boolean delegatedToRaytrace(World world) {
+        return raytrace != null && raytrace.isWorldProtected(world);
     }
 
     public boolean isEnabled() {
@@ -156,7 +162,8 @@ public final class ContainerGuardManager {
 
     /** PlayerChunkLoadEvent: quét container trong chunk vừa gửi cho người chơi này, giấu nếu cần. */
     public void onChunkLoad(Player player, Chunk chunk) {
-        if (!enabled || player.hasPermission(LegendaryAddonPlugin.PERM_CONTAINER_BYPASS)) {
+        if (!enabled || player.hasPermission(LegendaryAddonPlugin.PERM_CONTAINER_BYPASS)
+                || delegatedToRaytrace(chunk.getWorld())) {
             return;
         }
         UUID id = player.getUniqueId();
@@ -187,7 +194,7 @@ public final class ContainerGuardManager {
 
     /** Người chơi vừa đặt một khối container mới. */
     public void onPlace(Player placer, Location location, BlockData realData) {
-        if (!enabled || !isContainer(realData.getMaterial())) {
+        if (!enabled || !isContainer(realData.getMaterial()) || delegatedToRaytrace(location.getWorld())) {
             return;
         }
         Pos pos = Pos.of(location);
@@ -302,6 +309,9 @@ public final class ContainerGuardManager {
             return;
         }
         Location loc = player.getLocation();
+        if (delegatedToRaytrace(loc.getWorld())) {
+            return;
+        }
         String worldName = loc.getWorld().getName();
         double radiusSq = (double) revealRadius * revealRadius;
         Set<Pos> revealed = revealedTo.computeIfAbsent(id, k -> ConcurrentHashMap.newKeySet());
@@ -332,7 +342,9 @@ public final class ContainerGuardManager {
     public String statusSummary() {
         int pending = pendingByPlayer.values().stream().mapToInt(Set::size).sum();
         int revealed = revealedTo.values().stream().mapToInt(Set::size).sum();
-        return "bật: " + enabled + ", đang theo dõi (giấu): " + pending + ", đã lộ trong phiên: " + revealed
+        return "fallback bật: " + enabled + ", Raytrace API: "
+                + (raytrace == null ? "không kết nối" : raytrace.state())
+                + ", đang theo dõi (giấu): " + pending + ", đã lộ trong phiên: " + revealed
                 + ", tổng container đã biết: " + containers.size() + ", người chơi có tác vụ: " + tasks.size();
     }
 }
