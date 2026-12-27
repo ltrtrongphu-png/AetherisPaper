@@ -78,7 +78,7 @@ public final class LegendaryCommand {
                         })));
         root.then(Commands.literal("allow")
                 .then(Commands.argument("modid", StringArgumentType.word())
-                        .then(Commands.argument("hash", StringArgumentType.word())
+                        .then(Commands.argument("hash", StringArgumentType.greedyString())
                                 .suggests((ctx, builder) -> suggest(List.of("*"), builder))
                                 .executes(ctx -> {
                                     allow(sender(ctx), StringArgumentType.getString(ctx, "modid"),
@@ -92,7 +92,7 @@ public final class LegendaryCommand {
                             disallow(sender(ctx), StringArgumentType.getString(ctx, "modid"), null);
                             return Command.SINGLE_SUCCESS;
                         })
-                        .then(Commands.argument("hash", StringArgumentType.word())
+                        .then(Commands.argument("hash", StringArgumentType.greedyString())
                                 .suggests((ctx, builder) -> {
                                     Set<String> hashes = allowlist.snapshot()
                                             .get(StringArgumentType.getString(ctx, "modid").toLowerCase(Locale.ROOT));
