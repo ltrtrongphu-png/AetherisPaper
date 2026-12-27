@@ -30,6 +30,8 @@ public final class LegendaryAddonPlugin extends JavaPlugin {
     private HandshakeService service;
     private ContainerGuardManager containerGuard;
     private VerificationGateListener gateListener;
+    private RaytraceBridge raytrace;
+    private PacketEventsBridge packetEvents;
 
     @Override
     public void onEnable() {
@@ -95,7 +97,16 @@ public final class LegendaryAddonPlugin extends JavaPlugin {
                     + "sẽ ở lại server nhưng bị chặn tương tác vĩnh viễn (PENDING). Hãy chắc đây là điều bạn muốn.");
         }
         service = new HandshakeService(this, allowlist, notifier, identity);
-        containerGuard = new ContainerGuardManager(this);
+
+        // Optional packet-level AntiESP provider. Raytrace owns the actual masking pipeline;
+        // PacketEvents is used in read-only MONITOR mode for per-player packet diagnostics.
+        raytrace = new RaytraceBridge(this);
+        raytrace.refresh();
+        getServer().getPluginManager().registerEvents(raytrace, this);
+        packetEvents = new PacketEventsBridge(this);
+        packetEvents.start();
+
+        containerGuard = new ContainerGuardManager(this, raytrace);
         containerGuard.applySettings(settings);
 
         Messenger messenger = getServer().getMessenger();
@@ -134,6 +145,9 @@ public final class LegendaryAddonPlugin extends JavaPlugin {
         }
         if (containerGuard != null) {
             containerGuard.shutdown();
+        }
+        if (packetEvents != null) {
+            packetEvents.shutdown();
         }
         // Ghi nốt dữ liệu còn chờ: task async của plugin bị hủy ngay khi plugin tắt.
         if (allowlist != null) {
@@ -212,6 +226,14 @@ public final class LegendaryAddonPlugin extends JavaPlugin {
 
     public ContainerGuardManager containerGuard() {
         return containerGuard;
+    }
+
+    public RaytraceBridge raytrace() {
+        return raytrace;
+    }
+
+    public PacketEventsBridge packetEvents() {
+        return packetEvents;
     }
 
     private void registerPermissions() {
