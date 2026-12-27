@@ -140,6 +140,80 @@ jobs:
           wait_for_log 'Done (' 180
           wait_for_log 'LegendaryPlugin Add-on đã bật' 30
 
+          # Exercise the real Minecraft status handshake over TCP on the isolated loopback server.
+          python3 - <<'PY'
+          import json
+          import socket
+          import struct
+
+          def enc_varint(value):
+              out = bytearray()
+              while True:
+                  part = value & 0x7f
+                  value >>= 7
+                  if value:
+                      part |= 0x80
+                  out.append(part)
+                  if not value:
+                      return bytes(out)
+
+          def dec_varint(data, offset=0):
+              value = 0
+              for shift in range(0, 35, 7):
+                  byte = data[offset]
+                  offset += 1
+                  value |= (byte & 0x7f) << shift
+                  if not byte & 0x80:
+                      return value, offset
+              raise ValueError("VarInt exceeds 5 bytes")
+
+          def recv_varint(sock):
+              value = 0
+              for shift in range(0, 35, 7):
+                  byte = sock.recv(1)
+                  if not byte:
+                      raise EOFError("Server closed before status response")
+                  part = byte[0]
+                  value |= (part & 0x7f) << shift
+                  if not part & 0x80:
+                      return value
+              raise ValueError("Response length VarInt exceeds 5 bytes")
+
+          def recv_exact(sock, count):
+              result = bytearray()
+              while len(result) < count:
+                  chunk = sock.recv(count - len(result))
+                  if not chunk:
+                      raise EOFError("Unexpected EOF in status response")
+                  result.extend(chunk)
+              return bytes(result)
+
+          host = b"127.0.0.1"
+          handshake = (
+              enc_varint(0)
+              + enc_varint(769)
+              + enc_varint(len(host))
+              + host
+              + struct.pack(">H", 25565)
+              + enc_varint(1)
+          )
+          request = enc_varint(0)
+
+          with socket.create_connection(("127.0.0.1", 25565), timeout=5) as sock:
+              sock.settimeout(5)
+              sock.sendall(enc_varint(len(handshake)) + handshake)
+              sock.sendall(enc_varint(len(request)) + request)
+              packet = recv_exact(sock, recv_varint(sock))
+
+          packet_id, offset = dec_varint(packet)
+          assert packet_id == 0, f"Unexpected status packet id: {packet_id}"
+          json_length, offset = dec_varint(packet, offset)
+          status = json.loads(packet[offset:offset + json_length].decode("utf-8"))
+          assert "1.21.4" in status["version"]["name"], status
+          assert status["players"]["max"] == 2, status
+          print("Minecraft status handshake/ping passed for Paper 1.21.4.")
+          PY
+
           # Confirm real plugin initialization, key generation, config migration and admin commands.
           test -f plugins/LegendaryPluginAddon/keys/server_1_private.key
           test -f plugins/LegendaryPluginAddon/keys/server_1_public.key
@@ -156,6 +230,42 @@ jobs:
           send_command 'legendary guard-status'
           wait_for_log 'ContainerGuard: visual-only fallback bật: false' 15
 
+
+          # Exercise allowlist management commands and reject malformed user input.
+          send_command 'legendary list runtime_smoke_mod'
+          wait_for_log 'runtime_smoke_mod chưa được duyệt.' 15
+
+          send_command 'legendary allow runtime_smoke_mod *'
+          wait_for_log 'Đã duyệt runtime_smoke_mod (mọi hash).' 15
+          send_command 'legendary list runtime_smoke_mod'
+          wait_for_log 'runtime_smoke_mod: *' 15
+
+          for _ in $(seq 1 15); do
+            if grep -Fq '"runtime_smoke_mod":' plugins/LegendaryPluginAddon/allowlist.yml; then
+              break
+            fi
+            sleep 1
+          done
+          grep -Fq '"runtime_smoke_mod":' plugins/LegendaryPluginAddon/allowlist.yml
+
+          send_command 'legendary allow runtime_smoke_mod invalid-hash'
+          wait_for_log 'Hash phải là SHA-256 gồm 64 ký tự hex hoặc dấu *.' 15
+          send_command 'legendary allow INVALID! *'
+          wait_for_log 'modid không hợp lệ' 15
+
+          send_command 'legendary disallow runtime_smoke_mod *'
+          wait_for_log 'Đã gỡ runtime_smoke_mod (*) khỏi allowlist.' 15
+          send_command 'legendary list runtime_smoke_mod'
+          wait_for_log 'runtime_smoke_mod chưa được duyệt.' 15
+
+          for _ in $(seq 1 15); do
+            if ! grep -Fq '"runtime_smoke_mod":' plugins/LegendaryPluginAddon/allowlist.yml; then
+              break
+            fi
+            sleep 1
+          done
+          ! grep -Fq '"runtime_smoke_mod":' plugins/LegendaryPluginAddon/allowlist.yml
+
           send_command 'legendary exportkey'
           wait_for_log 'Dòng Trust Anchor' 15
 
@@ -168,6 +278,16 @@ jobs:
           send_command 'legendary reload'
           wait_for_log 'Reload thất bại - config.yml lỗi:' 20
           cp "$RUNNER_TEMP/config-good.yml" plugins/LegendaryPluginAddon/config.yml
+          send_command 'legendary reload'
+          wait_for_log 'Đã nạp lại config.yml và allowlist.yml' 30
+
+
+          # A broken allowlist must not replace the in-memory snapshot; restoring it must recover cleanly.
+          cp plugins/LegendaryPluginAddon/allowlist.yml "$RUNNER_TEMP/allowlist-good.yml"
+          printf 'mods: [unterminated\n' > plugins/LegendaryPluginAddon/allowlist.yml
+          send_command 'legendary reload'
+          wait_for_log 'Nạp allowlist.yml thất bại, xem console. Danh sách cũ được giữ nguyên.' 20
+          cp "$RUNNER_TEMP/allowlist-good.yml" plugins/LegendaryPluginAddon/allowlist.yml
           send_command 'legendary reload'
           wait_for_log 'Đã nạp lại config.yml và allowlist.yml' 30
 
