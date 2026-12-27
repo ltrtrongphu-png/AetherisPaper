@@ -17,9 +17,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Giữ ContainerGuardManager luôn khớp với thế giới thật: đăng ký container mới được đặt, và dọn
- * trạng thái khi một container biến mất (bị đào, bị nổ). Phá bằng cách khác (piston đẩy đi, dung
- * nham/băng tan làm lộ ra...) KHÔNG được xử lý riêng ở bản này - xem giới hạn trong README.
+ * Mirrors committed world changes into the legacy container fallback.
+ *
+ * All handlers observe events at MONITOR and ignore cancelled events. This is important: a cancelled
+ * block break/explosion must never delete a tracked container, otherwise the client can remain stuck
+ * with a fake block even though the real container still exists.
  */
 public final class BlockGuardListener implements Listener {
 
@@ -29,32 +31,38 @@ public final class BlockGuardListener implements Listener {
         this.containerGuard = containerGuard;
     }
 
-    @EventHandler
+    static boolean shouldProcess(boolean cancelled) {
+        return !cancelled;
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPlace(BlockPlaceEvent event) {
+        if (!shouldProcess(event.isCancelled())) {
+            return;
+        }
         Block block = event.getBlockPlaced();
         containerGuard.onPlace(event.getPlayer(), block.getLocation(), block.getBlockData());
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBreak(BlockBreakEvent event) {
+        if (!shouldProcess(event.isCancelled())) {
+            return;
+        }
         containerGuard.onRemove(event.getBlock().getLocation());
     }
 
-    /**
-     * MONITOR + kiểm tra isCancelled(): chỉ cập nhật trạng thái theo dõi khi chắc chắn khối đã THẬT
-     * SỰ di chuyển (không bị plugin khác hủy sau khi LegendaryPlugin Add-on xử lý), tránh theo dõi sai vị trí.
-     */
-    @EventHandler(priority = EventPriority.MONITOR)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPistonExtend(BlockPistonExtendEvent event) {
-        if (event.isCancelled()) {
+        if (!shouldProcess(event.isCancelled())) {
             return;
         }
         containerGuard.onPistonMove(movesFor(event.getBlocks(), event.getDirection()));
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPistonRetract(BlockPistonRetractEvent event) {
-        if (event.isCancelled()) {
+        if (!shouldProcess(event.isCancelled())) {
             return;
         }
         containerGuard.onPistonMove(movesFor(event.getBlocks(), event.getDirection()));
@@ -70,13 +78,19 @@ public final class BlockGuardListener implements Listener {
         return moves;
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBlockExplode(BlockExplodeEvent event) {
+        if (!shouldProcess(event.isCancelled())) {
+            return;
+        }
         removeAll(event.blockList());
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onEntityExplode(EntityExplodeEvent event) {
+        if (!shouldProcess(event.isCancelled())) {
+            return;
+        }
         removeAll(event.blockList());
     }
 
