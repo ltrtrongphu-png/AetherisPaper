@@ -250,7 +250,7 @@ jobs:
 
           send_command 'legendary allow runtime_smoke_mod invalid-hash'
           wait_for_log 'Hash phải là SHA-256 gồm 64 ký tự hex hoặc dấu *.' 15
-          send_command 'legendary allow INVALID! *'
+          send_command 'legendary allow "INVALID!" *'
           wait_for_log 'modid không hợp lệ' 15
 
           send_command 'legendary disallow runtime_smoke_mod *'
