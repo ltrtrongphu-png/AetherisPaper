@@ -1,6 +1,7 @@
 package com.legendary.addon;
 
 import io.papermc.paper.event.player.PlayerTrackEntityEvent;
+import io.papermc.paper.event.player.PlayerUntrackEntityEvent;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Entity;
@@ -16,33 +17,50 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.LongAdder;
 
 /**
- * Paper-native entity visibility layer. Cancels initial tracking for fully occluded entities,
- * then periodically evaluates nearby entities and uses plugin-specific hide/show state.
- * It does not filter chunk or block-entity packets or retract coordinates previously disclosed.
+ * Event-driven Paper entity occlusion. Candidates come from the entity tracker; periodic work is
+ * bounded per player and consumes a round-robin queue without scanning every nearby world entity.
  */
 public final class EntityOcclusionManager implements Listener {
 
+    private static final int MIN_INTERVAL_TICKS = 10;
+    private static final int DEFAULT_MAX_CHECKS_PER_PASS = 48;
+
     private final LegendaryAddonPlugin plugin;
-    private final Map<UUID, Map<UUID, Entity>> hiddenByViewer = new ConcurrentHashMap<>();
+    private final Map<UUID, ConcurrentHashMap<UUID, Entity>> candidatesByViewer = new ConcurrentHashMap<>();
+    private final Map<UUID, ConcurrentLinkedQueue<UUID>> candidateOrderByViewer = new ConcurrentHashMap<>();
+    private final Map<UUID, ConcurrentHashMap<UUID, Entity>> hiddenByViewer = new ConcurrentHashMap<>();
     private final Map<UUID, ScheduledTask> tasks = new ConcurrentHashMap<>();
+
+    private final LongAdder scans = new LongAdder();
+    private final LongAdder entitiesChecked = new LongAdder();
+    private final LongAdder hideTransitions = new LongAdder();
+    private final LongAdder showTransitions = new LongAdder();
+    private final LongAdder scanTimeNanos = new LongAdder();
+    private final AtomicLong maxScanNanos = new AtomicLong();
 
     private volatile boolean enabled = true;
     private volatile int maxDistance = 64;
-    private volatile int intervalTicks = 10;
+    private volatile int intervalTicks = 20;
+    private volatile int maxChecksPerPass = DEFAULT_MAX_CHECKS_PER_PASS;
 
     public EntityOcclusionManager(LegendaryAddonPlugin plugin) {
         this.plugin = plugin;
     }
 
     public void applySettings(Settings settings) {
-        this.enabled = settings.entityOcclusionEnabled();
-        this.maxDistance = settings.entityOcclusionRange();
-        this.intervalTicks = settings.entityOcclusionIntervalTicks();
+        enabled = settings.entityOcclusionEnabled();
+        maxDistance = settings.entityOcclusionRange();
+        intervalTicks = settings.entityOcclusionIntervalTicks();
+        maxChecksPerPass = settings.entityOcclusionMaxChecksPerPass();
+
         for (Player player : Bukkit.getOnlinePlayers()) {
             if (enabled) {
-                start(player);
+                restart(player);
             } else {
                 stop(player);
             }
@@ -54,27 +72,59 @@ public final class EntityOcclusionManager implements Listener {
         if (!enabled) {
             return;
         }
+
         Player viewer = event.getPlayer();
         Entity target = event.getEntity();
         if (viewer.hasPermission(LegendaryAddonPlugin.PERM_ANTIESP_BYPASS) || !isCandidate(viewer, target)) {
             return;
         }
+
+        UUID viewerId = viewer.getUniqueId();
+        UUID targetId = target.getUniqueId();
+        ConcurrentHashMap<UUID, Entity> candidates = candidatesByViewer.computeIfAbsent(
+                viewerId, ignored -> new ConcurrentHashMap<>());
+        if (candidates.putIfAbsent(targetId, target) == null) {
+            candidateOrderByViewer.computeIfAbsent(viewerId, ignored -> new ConcurrentLinkedQueue<>())
+                    .offer(targetId);
+        }
+
+        ConcurrentHashMap<UUID, Entity> hidden = hiddenByViewer.get(viewerId);
+        if (hidden != null && hidden.containsKey(targetId)) {
+            event.setCancelled(true);
+            return;
+        }
+
+        entitiesChecked.increment();
         if (!VisibilityRaycast.isEntityOccluded(viewer.getEyeLocation(), target)) {
             return;
         }
 
-        // Cancel before spawn. Apply plugin hide state one tick later, not while the tracker event executes.
+        // Prevent the spawn before it is sent. This is viewer-specific and does not mutate world entities.
         event.setCancelled(true);
-        hiddenByViewer.computeIfAbsent(viewer.getUniqueId(), ignored -> new ConcurrentHashMap<>())
-                .put(target.getUniqueId(), target);
-        viewer.getScheduler().runDelayed(plugin, task -> {
-            Map<UUID, Entity> hidden = hiddenByViewer.get(viewer.getUniqueId());
-            if (viewer.isOnline() && target.isValid()
-                    && hidden != null && hidden.containsKey(target.getUniqueId())
-                    && VisibilityRaycast.isEntityOccluded(viewer.getEyeLocation(), target)) {
-                viewer.hideEntity(plugin, target);
+        hiddenByViewer.computeIfAbsent(viewerId, ignored -> new ConcurrentHashMap<>())
+                .put(targetId, target);
+        viewer.hideEntity(plugin, target);
+        hideTransitions.increment();
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onUntrackEntity(PlayerUntrackEntityEvent event) {
+        UUID viewerId = event.getPlayer().getUniqueId();
+        UUID targetId = event.getEntity().getUniqueId();
+        ConcurrentHashMap<UUID, Entity> hidden = hiddenByViewer.get(viewerId);
+        if (hidden != null && hidden.containsKey(targetId)) {
+            // A hidden entity stays in the queue so it can be re-shown when the ray becomes clear.
+            return;
+        }
+
+        ConcurrentHashMap<UUID, Entity> candidates = candidatesByViewer.get(viewerId);
+        if (candidates != null) {
+            candidates.remove(targetId);
+            if (candidates.isEmpty()) {
+                candidatesByViewer.remove(viewerId, candidates);
+                candidateOrderByViewer.remove(viewerId);
             }
-        }, null, 1L);
+        }
     }
 
     @EventHandler
@@ -89,18 +139,13 @@ public final class EntityOcclusionManager implements Listener {
 
     @EventHandler
     public void onWorldChange(PlayerChangedWorldEvent event) {
-        Player player = event.getPlayer();
-        clearHidden(player);
-        player.getScheduler().runDelayed(plugin, task -> refresh(player), null, 1L);
+        clearViewerState(event.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
-        Player player = event.getPlayer();
-        player.getScheduler().runDelayed(plugin, task -> {
-            clearHidden(player);
-            refresh(player);
-        }, null, 1L);
+        // Clear the old tracking snapshot before the destination tracker begins adding new candidates.
+        clearViewerState(event.getPlayer());
     }
 
     private boolean isCandidate(Player viewer, Entity target) {
@@ -108,8 +153,7 @@ public final class EntityOcclusionManager implements Listener {
                 || target.getWorld() != viewer.getWorld()) {
             return false;
         }
-        double rangeSq = (double) maxDistance * maxDistance;
-        return target.getLocation().distanceSquared(viewer.getLocation()) <= rangeSq;
+        return target.getLocation().distanceSquared(viewer.getLocation()) <= (double) maxDistance * maxDistance;
     }
 
     private void start(Player player) {
@@ -117,47 +161,59 @@ public final class EntityOcclusionManager implements Listener {
             stop(player);
             return;
         }
+        restart(player);
+    }
+
+    private void restart(Player player) {
         UUID id = player.getUniqueId();
         ScheduledTask previous = tasks.remove(id);
         if (previous != null) {
             previous.cancel();
         }
+        // Stagger player tasks by UUID to avoid synchronizing all raycasts on the same tick.
+        long initialDelay = 1L + Math.floorMod(id.hashCode(), Math.max(MIN_INTERVAL_TICKS, intervalTicks));
         ScheduledTask task = player.getScheduler().runAtFixedRate(
-                plugin, scheduled -> refresh(player), null, intervalTicks, intervalTicks);
+                plugin, scheduled -> refresh(player), null, initialDelay, intervalTicks);
         if (task != null) {
             tasks.put(id, task);
         }
     }
 
     private void stop(Player player) {
-        ScheduledTask task = tasks.remove(player.getUniqueId());
+        UUID id = player.getUniqueId();
+        ScheduledTask task = tasks.remove(id);
         if (task != null) {
             task.cancel();
         }
-        clearHidden(player);
+        clearViewerState(player);
     }
 
     public void shutdown() {
         for (Player player : Bukkit.getOnlinePlayers()) {
-            clearHidden(player);
+            clearViewerState(player);
         }
         for (ScheduledTask task : tasks.values()) {
             task.cancel();
         }
         tasks.clear();
+        candidatesByViewer.clear();
+        candidateOrderByViewer.clear();
         hiddenByViewer.clear();
     }
 
-    private void clearHidden(Player player) {
-        Map<UUID, Entity> hidden = hiddenByViewer.remove(player.getUniqueId());
-        if (hidden == null) {
-            return;
-        }
-        for (Entity entity : hidden.values()) {
-            if (entity != null && entity.isValid()) {
-                player.showEntity(plugin, entity);
+    private void clearViewerState(Player player) {
+        UUID viewerId = player.getUniqueId();
+        ConcurrentHashMap<UUID, Entity> hidden = hiddenByViewer.remove(viewerId);
+        if (hidden != null) {
+            for (Entity entity : hidden.values()) {
+                if (entity != null && entity.isValid()) {
+                    player.showEntity(plugin, entity);
+                    showTransitions.increment();
+                }
             }
         }
+        candidatesByViewer.remove(viewerId);
+        candidateOrderByViewer.remove(viewerId);
     }
 
     private void refresh(Player viewer) {
@@ -165,51 +221,122 @@ public final class EntityOcclusionManager implements Listener {
             return;
         }
         if (viewer.hasPermission(LegendaryAddonPlugin.PERM_ANTIESP_BYPASS)) {
-            clearHidden(viewer);
+            clearViewerState(viewer);
             return;
         }
 
-        Map<UUID, Entity> hidden = hiddenByViewer.computeIfAbsent(
-                viewer.getUniqueId(), ignored -> new ConcurrentHashMap<>());
+        UUID viewerId = viewer.getUniqueId();
+        ConcurrentHashMap<UUID, Entity> candidates = candidatesByViewer.get(viewerId);
+        ConcurrentLinkedQueue<UUID> order = candidateOrderByViewer.get(viewerId);
+        if (candidates == null || candidates.isEmpty() || order == null || order.isEmpty()) {
+            return;
+        }
+
+        long startedAt = System.nanoTime();
         double rangeSq = (double) maxDistance * maxDistance;
-        for (Entity target : viewer.getNearbyEntities(maxDistance, maxDistance, maxDistance)) {
-            if (!isCandidate(viewer, target)
-                    || target.getLocation().distanceSquared(viewer.getLocation()) > rangeSq) {
+        double releaseRangeSq = (double) (maxDistance + 8) * (maxDistance + 8);
+        ConcurrentHashMap<UUID, Entity> hidden = hiddenByViewer.get(viewerId);
+        int processed = 0;
+
+        // O(budget) queue work; no allocation proportional to the world's nearby entity count.
+        while (processed < maxChecksPerPass) {
+            UUID targetId = order.poll();
+            if (targetId == null) {
+                break;
+            }
+            Entity target = candidates.get(targetId);
+            if (target == null) {
+                continue; // stale queue entry left by a normal untrack
+            }
+            processed++;
+
+            if (!target.isValid() || target.getWorld() != viewer.getWorld()) {
+                release(viewer, targetId, target, candidates, hidden);
                 continue;
             }
-            UUID id = target.getUniqueId();
-            boolean occluded = VisibilityRaycast.isEntityOccluded(viewer.getEyeLocation(), target);
-            boolean hiddenByPlugin = hidden.containsKey(id);
 
-            if (occluded && !hiddenByPlugin) {
-                hidden.put(id, target);
-                viewer.hideEntity(plugin, target);
-            } else if (!occluded && hiddenByPlugin) {
-                hidden.remove(id);
-                viewer.showEntity(plugin, target);
+            double distanceSquared = target.getLocation().distanceSquared(viewer.getLocation());
+            if (distanceSquared > releaseRangeSq) {
+                release(viewer, targetId, target, candidates, hidden);
+                continue;
             }
-        }
-
-        double releaseRangeSq = (double) (maxDistance + 8) * (maxDistance + 8);
-        for (Map.Entry<UUID, Entity> entry : hidden.entrySet()) {
-            Entity entity = entry.getValue();
-            if (entity == null || !entity.isValid()
-                    || entity.getWorld() != viewer.getWorld()
-                    || entity.getLocation().distanceSquared(viewer.getLocation()) > releaseRangeSq) {
-                if (entity != null && entity.isValid()) {
-                    viewer.showEntity(plugin, entity);
+            if (distanceSquared > rangeSq) {
+                if (hidden != null && hidden.containsKey(targetId)) {
+                    reveal(viewer, targetId, target, hidden);
+                    hidden = hidden.isEmpty() ? null : hidden;
                 }
-                hidden.remove(entry.getKey(), entity);
+                order.offer(targetId);
+                continue;
+            }
+
+            entitiesChecked.increment();
+            boolean occluded = VisibilityRaycast.isEntityOccluded(viewer.getEyeLocation(), target);
+            boolean currentlyHidden = hidden != null && hidden.containsKey(targetId);
+
+            if (occluded && !currentlyHidden) {
+                if (hidden == null) {
+                    hidden = hiddenByViewer.computeIfAbsent(viewerId, ignored -> new ConcurrentHashMap<>());
+                }
+                hidden.put(targetId, target);
+                viewer.hideEntity(plugin, target);
+                hideTransitions.increment();
+            } else if (!occluded && currentlyHidden) {
+                reveal(viewer, targetId, target, hidden);
+                hidden = hidden.isEmpty() ? null : hidden;
+            }
+
+            // Round-robin: candidates are requeued until Paper reports they are untracked or stale.
+            if (candidates.containsKey(targetId)) {
+                order.offer(targetId);
             }
         }
-        if (hidden.isEmpty()) {
-            hiddenByViewer.remove(viewer.getUniqueId(), hidden);
+
+        if (hidden != null && hidden.isEmpty()) {
+            hiddenByViewer.remove(viewerId, hidden);
+        }
+
+        if (candidates.isEmpty()) {
+            candidatesByViewer.remove(viewerId, candidates);
+            candidateOrderByViewer.remove(viewerId, order);
+        }
+
+        long elapsed = System.nanoTime() - startedAt;
+        scans.increment();
+        scanTimeNanos.add(elapsed);
+        maxScanNanos.accumulateAndGet(elapsed, Math::max);
+    }
+
+    private void reveal(Player viewer, UUID targetId, Entity target, ConcurrentHashMap<UUID, Entity> hidden) {
+        if (hidden.remove(targetId) != null && target != null && target.isValid()) {
+            viewer.showEntity(plugin, target);
+            showTransitions.increment();
+        }
+    }
+
+    private void release(Player viewer, UUID targetId, Entity target,
+                         ConcurrentHashMap<UUID, Entity> candidates,
+                         ConcurrentHashMap<UUID, Entity> hidden) {
+        candidates.remove(targetId, target);
+        if (hidden != null) {
+            reveal(viewer, targetId, target, hidden);
         }
     }
 
     public String statusSummary() {
-        int hiddenCount = hiddenByViewer.values().stream().mapToInt(Map::size).sum();
-        return "enabled=" + enabled + ", range=" + maxDistance + ", interval=" + intervalTicks
-                + "t, hidden entities=" + hiddenCount + ", viewers=" + hiddenByViewer.size();
+        long scanCount = scans.sum();
+        long averageMicros = scanCount == 0 ? 0 : scanTimeNanos.sum() / scanCount / 1_000L;
+        long maxMicros = maxScanNanos.get() / 1_000L;
+        int candidates = candidatesByViewer.values().stream().mapToInt(Map::size).sum();
+        int hidden = hiddenByViewer.values().stream().mapToInt(Map::size).sum();
+        return "enabled=" + enabled
+                + ", range=" + maxDistance
+                + ", interval=" + intervalTicks + "t"
+                + ", budget=" + maxChecksPerPass + "/pass"
+                + ", candidates=" + candidates
+                + ", hidden=" + hidden
+                + ", checks=" + entitiesChecked.sum()
+                + ", scans=" + scanCount
+                + ", hide/show=" + hideTransitions.sum() + "/" + showTransitions.sum()
+                + ", avg/max scan=" + averageMicros + "/" + maxMicros + "us";
     }
 }

@@ -10,14 +10,17 @@ import org.bukkit.util.BoundingBox;
 import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 
-import java.util.ArrayList;
-import java.util.List;
-
-/** Conservative line-of-sight helpers shared by entity visibility and interaction validation. */
+/**
+ * Low-allocation line-of-sight routines. Entity checks test the center first and only test four
+ * additional points when the center is occluded. Every ray verifies its chunks are already loaded
+ * before calling Bukkit ray tracing so AntiESP cannot accidentally force-load terrain.
+ */
 final class VisibilityRaycast {
 
-    private static final int MAX_TRANSPARENT_BLOCKS = 24;
-    private static final double EXIT_EPSILON = 0.035;
+    private static final int MAX_TRANSPARENT_BLOCKS = 8;
+    private static final double RAY_END_EPSILON = 0.04;
+    private static final double STEP_EPSILON = 0.015;
+    private static final double AXIS_EPSILON = 1.0E-7;
 
     private VisibilityRaycast() {
     }
@@ -27,8 +30,14 @@ final class VisibilityRaycast {
                 || !eye.getWorld().equals(target.getWorld()) || reach <= 0) {
             return false;
         }
-        RayTraceResult hit = eye.getWorld().rayTraceBlocks(
-                eye, eye.getDirection(), reach + 0.12, FluidCollisionMode.NEVER, false);
+        World world = eye.getWorld();
+        if (!world.isChunkLoaded(target.getX() >> 4, target.getZ() >> 4)
+                || !lineChunksLoaded(world, eye.toVector(), target.getLocation().toVector())) {
+            return false;
+        }
+
+        RayTraceResult hit = world.rayTraceBlocks(
+                eye, eye.getDirection(), reach + 0.12, FluidCollisionMode.NEVER, true);
         return hit != null && target.equals(hit.getHitBlock());
     }
 
@@ -37,25 +46,33 @@ final class VisibilityRaycast {
                 || !eye.getWorld().equals(target.getWorld()) || reach <= 0) {
             return false;
         }
-        RayTraceResult entityHit = eye.getWorld().rayTraceEntities(
+        World world = eye.getWorld();
+        if (!lineChunksLoaded(world, eye.toVector(), target.getLocation().toVector())) {
+            return false;
+        }
+
+        RayTraceResult entityHit = world.rayTraceEntities(
                 eye, eye.getDirection(), reach + 0.12, raySize,
                 entity -> entity != null && entity.isValid() && !entity.equals(viewer));
         if (entityHit == null || !target.equals(entityHit.getHitEntity())) {
             return false;
         }
 
-        // Entity ray tracing does not itself account for blocks. Compare the first block collision
-        // with the entity hit point so a wall, door, glass pane, or other collidable shape blocks actions.
-        RayTraceResult blockHit = eye.getWorld().rayTraceBlocks(
-                eye, eye.getDirection(), reach + 0.12, FluidCollisionMode.NEVER, false);
-        if (blockHit != null && blockHit.getHitPosition().distanceSquared(eye.toVector())
-                + 1.0E-4 < entityHit.getHitPosition().distanceSquared(eye.toVector())) {
-            return false;
+        // Any intervening collision shape blocks an interaction, including glass and doors.
+        double entityDistance = entityHit.getHitPosition().distance(eye.toVector());
+        if (entityDistance <= 0.02) {
+            return true;
         }
-        return true;
+        RayTraceResult blockHit = world.rayTraceBlocks(
+                eye, eye.getDirection(), Math.max(0.02, entityDistance - 0.02),
+                FluidCollisionMode.NEVER, false);
+        return blockHit == null;
     }
 
-    /** Hide an entity only if every sampled point on its bounds is occluded by an opaque block. */
+    /**
+     * Hide only when all tested points on the hitbox are behind opaque geometry. Most visible entities
+     * cost one ray; additional rays run only when the center point is blocked by an opaque block.
+     */
     static boolean isEntityOccluded(Location eye, Entity entity) {
         if (eye == null || entity == null || eye.getWorld() == null
                 || !eye.getWorld().equals(entity.getWorld())) {
@@ -73,45 +90,42 @@ final class VisibilityRaycast {
             double midY = (minY + maxY) * 0.5;
             double midZ = (minZ + maxZ) * 0.5;
 
-            List<Vector> samples = new ArrayList<>(7);
-            samples.add(new Vector(midX, midY, midZ));
-            samples.add(new Vector(midX, Math.min(maxY - 0.05, minY + 0.12), midZ));
-            samples.add(new Vector(midX, Math.max(minY + 0.05, maxY - 0.12), midZ));
-            samples.add(new Vector(minX + 0.04, midY, midZ));
-            samples.add(new Vector(maxX - 0.04, midY, midZ));
-            samples.add(new Vector(midX, midY, minZ + 0.04));
-            samples.add(new Vector(midX, midY, maxZ - 0.04));
-
-            for (Vector sample : samples) {
-                if (hasClearRay(eye, sample)) {
-                    return false;
-                }
+            if (!isPointOccluded(eye, midX, midY, midZ)) {
+                return false;
             }
-            return true;
+            if (!isPointOccluded(eye, midX, Math.min(maxY - 0.05, minY + 0.12), midZ)) {
+                return false;
+            }
+            if (!isPointOccluded(eye, midX, Math.max(minY + 0.05, maxY - 0.12), midZ)) {
+                return false;
+            }
+            if (!isPointOccluded(eye, minX + (maxX - minX) * 0.12, midY, midZ)) {
+                return false;
+            }
+            return isPointOccluded(eye, maxX - (maxX - minX) * 0.12, midY, midZ);
         } catch (IllegalArgumentException | IllegalStateException ex) {
             // Fail open on an invalid/unloaded entity snapshot; never hide the wrong entity.
             return false;
         }
     }
 
-    static boolean hasClearRay(Location eye, Vector target) {
+    private static boolean isPointOccluded(Location eye, double targetX, double targetY, double targetZ) {
         World world = eye.getWorld();
-        if (world == null) {
-            return true;
-        }
         Vector origin = eye.toVector();
+        Vector target = new Vector(targetX, targetY, targetZ);
         Vector delta = target.clone().subtract(origin);
         double totalDistance = delta.length();
-        if (totalDistance < 0.05) {
-            return true;
+        if (totalDistance < 0.05 || !lineChunksLoaded(world, origin, target)) {
+            return false;
         }
+
         Vector direction = delta.multiply(1.0 / totalDistance);
         double travelled = 0.0;
 
         for (int pass = 0; pass < MAX_TRANSPARENT_BLOCKS; pass++) {
-            double remaining = totalDistance - travelled - 0.02;
+            double remaining = totalDistance - travelled - RAY_END_EPSILON;
             if (remaining <= 0.02) {
-                return true;
+                return false;
             }
             Location start = new Location(world,
                     origin.getX() + direction.getX() * travelled,
@@ -120,35 +134,104 @@ final class VisibilityRaycast {
             RayTraceResult hit = world.rayTraceBlocks(
                     start, direction, remaining, FluidCollisionMode.NEVER, true);
             if (hit == null || hit.getHitBlock() == null) {
-                return true;
+                return false;
             }
 
             Block block = hit.getHitBlock();
             if (block.getType().isOccluding()) {
-                return false;
+                return true;
             }
 
+            // Glass and other transparent collision shapes are stepped over, not treated as opaque.
             Vector hitPosition = hit.getHitPosition();
             double hitDistance = hitPosition.clone().subtract(origin).dot(direction);
-            double nextDistance = Math.max(travelled + EXIT_EPSILON, hitDistance + EXIT_EPSILON);
-            while (nextDistance < totalDistance - 0.02) {
-                double x = origin.getX() + direction.getX() * nextDistance;
-                double y = origin.getY() + direction.getY() * nextDistance;
-                double z = origin.getZ() + direction.getZ() * nextDistance;
-                Block stepBlock = world.getBlockAt(new Location(world, x, y, z));
-                if (stepBlock.getX() != block.getX()
-                        || stepBlock.getY() != block.getY()
-                        || stepBlock.getZ() != block.getZ()) {
-                    break;
-                }
-                nextDistance += 0.08;
+            double voxelExit = distanceToVoxelExit(
+                    block.getX(), block.getY(), block.getZ(), hitPosition, direction);
+            double nextDistance = hitDistance + voxelExit + STEP_EPSILON;
+            if (nextDistance <= travelled + STEP_EPSILON) {
+                nextDistance = travelled + STEP_EPSILON;
             }
-            if (nextDistance >= totalDistance - 0.02) {
-                return true;
+            if (nextDistance >= totalDistance - RAY_END_EPSILON) {
+                return false;
             }
             travelled = nextDistance;
         }
-        // Fail open for unusually long corridors of transparent shapes.
-        return true;
+
+        // Conservative fail-open: unusual transparent geometry must not hide a visible entity.
+        return false;
+    }
+
+    /**
+     * Distance from a point inside a voxel to the first voxel boundary in the given direction.
+     * Pure math: no world/block lookups and no allocations.
+     */
+    static double distanceToVoxelExit(int blockX, int blockY, int blockZ,
+                                       Vector point, Vector direction) {
+        double tx = axisExit(blockX, point.getX(), direction.getX());
+        double ty = axisExit(blockY, point.getY(), direction.getY());
+        double tz = axisExit(blockZ, point.getZ(), direction.getZ());
+        double result = Math.min(tx, Math.min(ty, tz));
+        if (!Double.isFinite(result) || result < 0.0) {
+            return STEP_EPSILON;
+        }
+        return result;
+    }
+
+    private static double axisExit(int blockCoordinate, double point, double direction) {
+        if (direction > AXIS_EPSILON) {
+            return (blockCoordinate + 1.0 - point) / direction;
+        }
+        if (direction < -AXIS_EPSILON) {
+            return (blockCoordinate - point) / direction;
+        }
+        return Double.POSITIVE_INFINITY;
+    }
+
+    /**
+     * Prevent rayTraceBlocks from loading neighboring chunks. Check once every four blocks, including
+     * the final sample; an unloaded segment is treated as visible (fail open).
+     */
+    private static boolean lineChunksLoaded(World world, Vector from, Vector to) {
+        if (world == null) {
+            return false;
+        }
+        double dx = to.getX() - from.getX();
+        double dz = to.getZ() - from.getZ();
+        int chunkX = ((int) Math.floor(from.getX())) >> 4;
+        int chunkZ = ((int) Math.floor(from.getZ())) >> 4;
+        if (!world.isChunkLoaded(chunkX, chunkZ)) {
+            return false;
+        }
+
+        int stepX = dx > AXIS_EPSILON ? 1 : dx < -AXIS_EPSILON ? -1 : 0;
+        int stepZ = dz > AXIS_EPSILON ? 1 : dz < -AXIS_EPSILON ? -1 : 0;
+        double tDeltaX = stepX == 0 ? Double.POSITIVE_INFINITY : 16.0 / Math.abs(dx);
+        double tDeltaZ = stepZ == 0 ? Double.POSITIVE_INFINITY : 16.0 / Math.abs(dz);
+        double boundaryX = stepX > 0 ? (chunkX + 1) * 16.0 : chunkX * 16.0;
+        double boundaryZ = stepZ > 0 ? (chunkZ + 1) * 16.0 : chunkZ * 16.0;
+        double tMaxX = stepX == 0 ? Double.POSITIVE_INFINITY : (boundaryX - from.getX()) / dx;
+        double tMaxZ = stepZ == 0 ? Double.POSITIVE_INFINITY : (boundaryZ - from.getZ()) / dz;
+
+        // 2D DDA visits every chunk crossed by the segment and never force-loads one.
+        for (int guard = 0; guard < 512; guard++) {
+            double next = Math.min(tMaxX, tMaxZ);
+            if (!Double.isFinite(next) || next > 1.0 + 1.0E-9) {
+                return true;
+            }
+            boolean crossX = Math.abs(tMaxX - next) <= 1.0E-9;
+            boolean crossZ = Math.abs(tMaxZ - next) <= 1.0E-9;
+            if (crossX) {
+                chunkX += stepX;
+                tMaxX += tDeltaX;
+            }
+            if (crossZ) {
+                chunkZ += stepZ;
+                tMaxZ += tDeltaZ;
+            }
+            if (!world.isChunkLoaded(chunkX, chunkZ)) {
+                return false;
+            }
+        }
+        return false;
     }
 }

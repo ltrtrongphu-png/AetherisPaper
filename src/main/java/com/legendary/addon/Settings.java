@@ -38,6 +38,7 @@ public final class Settings {
     private final boolean entityOcclusionEnabled;
     private final int entityOcclusionRange;
     private final int entityOcclusionIntervalTicks;
+    private final int entityOcclusionMaxChecksPerPass;
     private final boolean interactionGuardEnabled;
 
     private Settings(int timeoutSeconds, int heartbeatMinutes, boolean kickIfMissingMod,
@@ -49,7 +50,8 @@ public final class Settings {
                      int keyId, boolean gateEnabled, boolean gateRevertOnHeartbeatFailure,
                      int gateMessageCooldownSeconds, Component gatePendingMessage,
                      boolean entityOcclusionEnabled, int entityOcclusionRange,
-                     int entityOcclusionIntervalTicks, boolean interactionGuardEnabled) {
+                     int entityOcclusionIntervalTicks, int entityOcclusionMaxChecksPerPass,
+                     boolean interactionGuardEnabled) {
         this.timeoutSeconds = timeoutSeconds;
         this.heartbeatMinutes = heartbeatMinutes;
         this.kickIfMissingMod = kickIfMissingMod;
@@ -75,6 +77,7 @@ public final class Settings {
         this.entityOcclusionEnabled = entityOcclusionEnabled;
         this.entityOcclusionRange = entityOcclusionRange;
         this.entityOcclusionIntervalTicks = entityOcclusionIntervalTicks;
+        this.entityOcclusionMaxChecksPerPass = entityOcclusionMaxChecksPerPass;
         this.interactionGuardEnabled = interactionGuardEnabled;
     }
 
@@ -107,7 +110,8 @@ public final class Settings {
                 mini.deserialize(config.getString("messages.verification-pending", DEFAULT_PENDING_MESSAGE)),
                 config.getBoolean("anti-esp.entity-occlusion.enabled", true),
                 clamp(config.getInt("anti-esp.entity-occlusion.max-distance", 64), 8, 128),
-                clamp(config.getInt("anti-esp.entity-occlusion.update-interval-ticks", 10), 2, 40),
+                clamp(config.getInt("anti-esp.entity-occlusion.update-interval-ticks", 20), 2, 40),
+                clamp(config.getInt("anti-esp.entity-occlusion.max-checks-per-pass", 48), 8, 128),
                 config.getBoolean("anti-esp.interaction-guard.enabled", true));
     }
 
@@ -230,6 +234,10 @@ public final class Settings {
 
     public int entityOcclusionIntervalTicks() {
         return entityOcclusionIntervalTicks;
+    }
+
+    public int entityOcclusionMaxChecksPerPass() {
+        return entityOcclusionMaxChecksPerPass;
     }
 
     public boolean interactionGuardEnabled() {

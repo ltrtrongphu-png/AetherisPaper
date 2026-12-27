@@ -63,6 +63,18 @@ tương tác, nhưng không phải packet firewall và không thể bảo đảm
 
 ## Standalone AntiESP (không phụ thuộc plugin khác)
 
+### Tối ưu hiệu năng AntiESP
+
+- Entity Occlusion không gọi `getNearbyEntities()` quanh từng người chơi mỗi lượt. Danh sách mục tiêu được tạo từ `PlayerTrackEntityEvent` và dọn qua `PlayerUntrackEntityEvent`.
+- Mỗi người chơi rà soát tối đa `max-checks-per-pass` entity mỗi lượt; hàng đợi vòng tròn chia tải mà không tạo danh sách tạm theo toàn bộ entity xung quanh.
+- Chu kỳ mặc định là 20 tick (1 giây), tác vụ được lệch pha theo UUID để tránh tất cả người chơi cùng raytrace trên một tick.
+- Raycast thử tâm hitbox trước; chỉ khi bị che mới kiểm tra thêm bốn điểm. Đường ray xác nhận chunk đã tải trước, tránh ép server tải chunk ngoài tầm nhìn.
+- Interaction Guard cache kết quả cùng tick, tránh raycast lặp giữa BlockDamage/BlockBreak/Interact cho cùng một mục tiêu.
+- `/legendary antiesp` hiển thị số candidate, checks, thời gian scan trung bình/tối đa và lượng raycast Interaction Guard.
+
+Cấu hình mặc định ưu tiên giảm tải. Với mật độ entity cao, tăng `update-interval-ticks` lên 30–40 hoặc giảm `max-checks-per-pass` xuống 24–32. Đổi lại, entity vừa bị che khuất có thể mất thêm thời gian mới được ẩn. Không có cấu hình nào đảm bảo 0% CPU overhead.
+
+
 LegendaryPaper không khai báo hoặc yêu cầu Raytrace, PacketEvents hay ProtocolLib. Lớp AntiESP hiện dùng trực tiếp Paper API:
 
 - **Entity Occlusion:** hủy `PlayerTrackEntityEvent` khi entity bị vật cản che khuất, ngăn lần bắt đầu track đó gửi entity tới người chơi. Với entity đã từng được hiển thị, plugin rà soát line-of-sight theo chu kỳ và ẩn/hiện lại bằng API `Player#hideEntity` / `showEntity`.
@@ -137,7 +149,7 @@ Lệnh dùng Brigadier (có gợi ý tab).
 ## Quyền
 
 `legendary.addon.admin`, `legendary.addon.notify` (mặc định OP), `legendary.addon.bypass.handshake`
-(không ai; cho người chơi Bedrock/Geyser), `legendary.addon.bypass.containerguard` (mặc định OP).
+(không ai; cho người chơi Bedrock/Geyser), `legendary.addon.bypass.containerguard` (mặc định OP), `legendary.addon.bypass.antiesp` (mặc định OP).
 
 ## Giao thức v4
 
@@ -148,7 +160,7 @@ SAU KHI báo cáo giải mã + giải nén + phân tích thành công.
 
 ## Cấu hình
 
-`config.yml` có `config-version: 2`. Khi nâng cấp từ bản cũ, plugin sao lưu `config.yml.bak-v<N>`, bổ sung khóa
+`config.yml` có `config-version: 4`. Khi nâng cấp từ bản cũ, plugin sao lưu `config.yml.bak-v<N>`, bổ sung khóa
 còn thiếu (kèm chú thích) và thay thông điệp kick mặc định cũ nhắc "Fabric 1.20.4". Ghi file lỗi thì không làm
 plugin dừng.
 

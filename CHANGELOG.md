@@ -5,7 +5,9 @@
 - Replaced optional Raytrace/PacketEvents bridges with standalone Paper API Entity Occlusion and line-of-sight Interaction Guard.
 - Removed external server soft-dependencies from `paper-plugin.yml`; the addon no longer requires an AntiESP companion plugin.
 - Disabled the legacy ContainerGuard visual disguise by default and documented that it does not filter chunk or block-entity NBT packets.
-- Added AntiESP settings and bumped config migration to version 3.
+- Added AntiESP settings and bumped config migration to version 4.
+- Reworked Entity Occlusion into event-fed candidates with a bounded round-robin queue and staggered player schedulers.
+- Reduced raycast allocations, guarded unloaded chunks and cached duplicate same-tick Interaction Guard decisions.
 
 
 ## Previous optional provider prototype (removed)

@@ -40,6 +40,9 @@ public final class PlayerListener implements Listener {
     /** Legacy visual disguise scan only when the player crosses a chunk boundary. */
     @EventHandler(ignoreCancelled = true)
     public void onMove(PlayerMoveEvent event) {
+        if (!containerGuard.isEnabled()) {
+            return;
+        }
         if (event.getTo() == null || event.getFrom().getWorld() != event.getTo().getWorld()
                 || (event.getFrom().getBlockX() >> 4) != (event.getTo().getBlockX() >> 4)
                 || (event.getFrom().getBlockZ() >> 4) != (event.getTo().getBlockZ() >> 4)) {
