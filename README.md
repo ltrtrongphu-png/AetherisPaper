@@ -76,6 +76,51 @@ ContainerGuard hiện tại **chưa phải** packet-level AntiESP. Khi triển k
 
 Những mục trên là kiến trúc mục tiêu, **chưa được tính là tính năng đã triển khai**.
 
+
+## AntiESP packet-level integration
+
+LegendaryPaper can delegate the actual packet masking to the standalone **Raytrace** engine. This is the recommended
+protection path for hidden terrain, containers, block-entity/NBT, ores, entities, entity metadata/equipment,
+lighting, particles, sounds and hidden block activity.
+
+1. Install a Paper/Folia build of [Raytrace](https://modrinth.com/plugin/n1FzYQnj) separately in `plugins/`.
+   Raytrace currently advertises support for Minecraft 1.21.x and 26.x. Its license is **GPL-3.0-only**; keep its
+   own jar, source and license notices intact. LegendaryPaper does not bundle or copy Raytrace source.
+2. Configure Raytrace's own `config.yml` under `worlds:` for every world that must be protected
+   (for example `world`, `world_nether`, and `world_the_end`). Raytrace only protects worlds enabled in that file.
+3. Restart the server. LegendaryPaper discovers the published `RaytraceAPI` through the provider's class loader.
+   For worlds where `RaytraceAPI.isWorldProtected(world)` is true, the old fake-block ContainerGuard deliberately
+   stands down so it cannot race or overwrite Raytrace's packet output.
+4. Run `/legendary antiesp`. It reports whether the Raytrace API is active and whether the current player's world
+   is protected. After teleport/world changes, LegendaryPaper asks the provider to reset that player's visibility state.
+
+Optional packet diagnostics:
+
+- Install [PacketEvents](https://modrinth.com/plugin/packetevents) **2.15.1 or newer** separately in `plugins/`.
+  PacketEvents 2.15.1 includes 26.4 support and fixes to packet handling. Its license is **GPL-3.0-only**; its jar is
+  not bundled by LegendaryPaper.
+- LegendaryPaper registers a read-only PacketEvents `MONITOR` listener when the plugin is present. It counts
+  outbound chunk, block update, block-entity, entity spawn/state and hidden-activity packet families per player.
+- Use `/legendary packets <player>` to inspect those counters. The listener does **not** cancel or rewrite packets;
+  it is telemetry, not a second filtering engine. Counters reset when the player disconnects.
+
+When Raytrace is not installed, LegendaryPaper keeps the legacy ContainerGuard fallback for configured containers.
+That fallback still uses `Player#sendBlockChange` after the real chunk is sent and **is not packet-level AntiESP**.
+Do not claim full ESP protection for worlds not protected by Raytrace. PacketEvents telemetry alone does not hide data.
+
+### AntiESP operational limits
+
+Raytrace's visibility engine and self-checks are maintained by its own project. Review its world configuration,
+startup self-check summary and performance settings on the actual server. In particular:
+
+- Enable protection separately for each world; unlisted worlds are not protected.
+- A client can legitimately read data that the server has sent because it is visible to that client.
+- Packet counters are observations only; they do not prove that no sensitive packet escaped.
+- Do not run a second plugin that rewrites the same chunk/entity packets unless packet ordering and compatibility
+  have been verified. Double masking can cause false blocks, stale entity state and broken interactions.
+- Paper Anti-Xray remains suitable for native ore obfuscation, but do not stack multiple terrain-mask engines in the
+  same world without testing their packet order and reveal behavior.
+
 ## Lệnh (`/legendary`, alias `/lg`, `/laddon`, `/modguard`) - quyền `legendary.addon.admin`
 
 `reload`, `info <người>` (hiện PENDING/VERIFIED), `allow <modid> <sha256|*>`, `disallow <modid> [sha256|*]`,
