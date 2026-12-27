@@ -1,5 +1,11 @@
 # Changelog - LegendaryPlugin Add-on
 
+## Unreleased (mở rộng tương thích Paper 1.21.4+)
+- Hạ API baseline từ Paper 26.3 xuống **Paper 1.21.4**; `api-version: '1.21.4'` để server 1.21.4 không từ chối plugin.
+- Hạ bytecode mục tiêu xuống **Java 21**; tương thích runtime Java 25 trên Paper 26.1+.
+- CI kiểm tra Paper 1.21.4/JDK 21 và Paper 26.3 stable/JDK 25; Paper 26.4.1 beta là job preview riêng, không chặn build stable.
+- Định hướng AntiESP: PacketEvents 2.15.0+ cho interception, Paper Anti-Xray cho quặng, engine visibility/ray tracing riêng. Chưa thêm dependency hoặc tuyên bố module AntiESP đã hoàn thành.
+
 ## 4.0.0 (nâng lên Minecraft/Paper 26.3, giao thức v4, Verification Gate)
 - Nền tảng: Paper 26.3, Java 25, `api-version '26.3'`; lệnh đăng ký bằng Brigadier qua `LifecycleEvents.COMMANDS`
   (bỏ thao tác CommandMap); chỉ dùng scheduler của Paper (`getAsyncScheduler`, `Player#getScheduler`).
