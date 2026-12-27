@@ -1,0 +1,195 @@
+name: Paper runtime smoke test
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: paper-runtime-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  paper-1-21-4-runtime:
+    name: Isolated Paper 1.21.4 runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up isolated Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Build and run unit/protocol tests
+        run: mvn -B -ntp -Dpaper.api.version='1.21.4-R0.1-SNAPSHOT' clean verify
+
+      - name: Download stable Paper 1.21.4
+        shell: bash
+        run: |
+          set -euo pipefail
+          USER_AGENT='LegendaryPaper-RuntimeSmoke/1.0 (https://github.com/ltrtrongphu-png/LegendaryPaper)'
+          curl --fail --silent --show-error --location --retry 3 \
+            --user-agent "$USER_AGENT" \
+            'https://fill.papermc.io/v3/projects/paper/versions/1.21.4/builds' \
+            -o "$RUNNER_TEMP/paper-builds.json"
+
+          PAPER_URL="$(jq -er 'first(.[] | select(.channel == "STABLE") | .downloads["server:default"].url) // empty' "$RUNNER_TEMP/paper-builds.json")"
+          PAPER_SHA="$(jq -r 'first(.[] | select(.channel == "STABLE") | .downloads["server:default"].checksums.sha256) // empty' "$RUNNER_TEMP/paper-builds.json")"
+
+          mkdir -p .runtime-paper/server .runtime-paper/logs
+          curl --fail --silent --show-error --location --retry 3 "$PAPER_URL" \
+            -o .runtime-paper/server/paper.jar
+
+          if [[ -n "$PAPER_SHA" && "$PAPER_SHA" != "null" ]]; then
+            echo "$PAPER_SHA  .runtime-paper/server/paper.jar" | sha256sum --check --status
+          fi
+          echo "Downloaded official stable Paper 1.21.4 runtime."
+
+      - name: Prepare clean isolated server and legacy config fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          SERVER_DIR="$GITHUB_WORKSPACE/.runtime-paper/server"
+          mkdir -p "$SERVER_DIR/plugins/LegendaryPluginAddon"
+
+          cp target/LegendaryPluginAddon-4.0.0.jar "$SERVER_DIR/plugins/LegendaryPluginAddon.jar"
+          printf 'eula=true\n' > "$SERVER_DIR/eula.txt"
+
+          cat > "$SERVER_DIR/server.properties" <<'EOF'
+          online-mode=false
+          server-ip=127.0.0.1
+          server-port=25565
+          max-players=2
+          view-distance=4
+          simulation-distance=4
+          spawn-protection=0
+          enable-rcon=false
+          EOF
+
+          # Exercise the actual v4 -> v5 config migration on a real Paper startup.
+          cat > "$SERVER_DIR/plugins/LegendaryPluginAddon/config.yml" <<'EOF'
+          config-version: 4
+          anti-esp:
+            entity-occlusion:
+              enabled: true
+              max-distance: 64
+              update-interval-ticks: 20
+              max-checks-per-pass: 48
+            interaction-guard:
+              enabled: true
+          EOF
+
+      - name: Boot Paper, exercise commands, reload and shutdown
+        shell: bash
+        run: |
+          set -euo pipefail
+          SERVER_DIR="$GITHUB_WORKSPACE/.runtime-paper/server"
+          LOG="$GITHUB_WORKSPACE/.runtime-paper/logs/paper.log"
+          FIFO="$RUNNER_TEMP/paper-console.fifo"
+
+          cd "$SERVER_DIR"
+          mkfifo "$FIFO"
+          exec 9<> "$FIFO"
+
+          java -Xms512M -Xmx2G -XX:+UseG1GC -jar paper.jar --nogui < "$FIFO" > "$LOG" 2>&1 &
+          PAPER_PID=$!
+
+          cleanup() {
+            if kill -0 "$PAPER_PID" 2>/dev/null; then
+              printf 'stop\n' >&9 || true
+              wait "$PAPER_PID" || true
+            fi
+            exec 9>&-
+          }
+          trap cleanup EXIT
+
+          wait_for_log() {
+            local expected="$1"
+            local attempts="${2:-180}"
+            for _ in $(seq 1 "$attempts"); do
+              if grep -Fq "$expected" "$LOG"; then
+                return 0
+              fi
+              if ! kill -0 "$PAPER_PID" 2>/dev/null; then
+                cat "$LOG"
+                echo "Paper exited before log marker: $expected" >&2
+                return 1
+              fi
+              sleep 1
+            done
+            cat "$LOG"
+            echo "Timed out waiting for log marker: $expected" >&2
+            return 1
+          }
+
+          send_command() {
+            printf '%s\n' "$1" >&9
+            sleep 2
+          }
+
+          wait_for_log 'Done (' 180
+          wait_for_log 'LegendaryPlugin Add-on đã bật' 30
+
+          # Confirm real plugin initialization, key generation, config migration and admin commands.
+          test -f plugins/LegendaryPluginAddon/keys/server_1_private.key
+          test -f plugins/LegendaryPluginAddon/keys/server_1_public.key
+          test "$(stat -c '%a' plugins/LegendaryPluginAddon/keys/server_1_private.key)" = '600'
+          test -f plugins/LegendaryPluginAddon/config.yml.bak-v4
+          grep -Eq '^config-version: 5$' plugins/LegendaryPluginAddon/config.yml
+          grep -Eq '^  update-interval-ticks: 30$' plugins/LegendaryPluginAddon/config.yml
+          grep -Eq '^  max-checks-per-pass: 32$' plugins/LegendaryPluginAddon/config.yml
+
+          send_command 'legendary antiesp'
+          wait_for_log 'Entity Occlusion: enabled=true' 15
+          wait_for_log 'Interaction Guard: enabled=true' 15
+
+          send_command 'legendary guard-status'
+          wait_for_log 'ContainerGuard: visual-only fallback bật: false' 15
+
+          send_command 'legendary exportkey'
+          wait_for_log 'Dòng Trust Anchor' 15
+
+          send_command 'legendary reload'
+          wait_for_log 'Đã nạp lại config.yml và allowlist.yml' 30
+
+          # Negative-path test: malformed YAML must be rejected without replacing the active settings.
+          cp plugins/LegendaryPluginAddon/config.yml "$RUNNER_TEMP/config-good.yml"
+          printf 'broken: [unterminated\n' > plugins/LegendaryPluginAddon/config.yml
+          send_command 'legendary reload'
+          wait_for_log 'Reload thất bại - config.yml lỗi:' 20
+          cp "$RUNNER_TEMP/config-good.yml" plugins/LegendaryPluginAddon/config.yml
+          send_command 'legendary reload'
+          wait_for_log 'Đã nạp lại config.yml và allowlist.yml' 30
+
+          # Check that the plugin did not throw during enable or command handling.
+          if grep -E 'Error occurred while enabling LegendaryPlugin Add-on|Could not load.*LegendaryPluginAddon' "$LOG"; then
+            echo 'LegendaryPlugin Add-on emitted a Paper load/enable error.' >&2
+            exit 1
+          fi
+
+          printf 'stop\n' >&9
+          wait "$PAPER_PID"
+          trap - EXIT
+          echo 'Paper runtime smoke test passed.'
+
+      - name: Upload runtime logs and migrated config (no private keys)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LegendaryPaper-Paper-1.21.4-runtime-smoke
+          path: |
+            .runtime-paper/logs/paper.log
+            .runtime-paper/server/plugins/LegendaryPluginAddon/config.yml
+            .runtime-paper/server/plugins/LegendaryPluginAddon/config.yml.bak-v4
+          if-no-files-found: warn
+          retention-days: 14
