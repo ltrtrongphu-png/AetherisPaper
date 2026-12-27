@@ -77,8 +77,7 @@ public final class PacketEventsBridge implements Listener {
                 return null;
             };
             Object listenerProxy = Proxy.newProxyInstance(loader, new Class<?>[]{listenerType}, handler);
-            @SuppressWarnings({"unchecked", "rawtypes"})
-            Object priority = Enum.valueOf((Class<? extends Enum>) priorityType.asSubclass(Enum.class), "MONITOR");
+            Object priority = priorityType.getField("MONITOR").get(null);
 
             Method register = eventManager.getClass().getMethod("registerListener", listenerType, priorityType);
             registeredListener = register.invoke(eventManager, listenerProxy, priority);
