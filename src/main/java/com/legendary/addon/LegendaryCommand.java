@@ -77,7 +77,7 @@ public final class LegendaryCommand {
                             return Command.SINGLE_SUCCESS;
                         })));
         root.then(Commands.literal("allow")
-                .then(Commands.argument("modid", StringArgumentType.word())
+                .then(Commands.argument("modid", StringArgumentType.string())
                         .then(Commands.argument("hash", StringArgumentType.greedyString())
                                 .suggests((ctx, builder) -> suggest(List.of("*"), builder))
                                 .executes(ctx -> {
