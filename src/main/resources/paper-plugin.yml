@@ -1,7 +1,7 @@
 name: LegendaryPluginAddon
 version: '${project.version}'
 main: com.legendary.addon.LegendaryAddonPlugin
-api-version: '26.3'
+api-version: '1.21.4'
 description: LegendaryPlugin Add-on - xác thực mật mã client LegendaryMod, chống x-ray container, cảnh báo staff khi phát hiện mod chưa được duyệt.
 authors:
   - LegendaryMod Team
