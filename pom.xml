@@ -13,6 +13,7 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>25</maven.compiler.release>
+        <paper.api.version>26.3.build.278-stable</paper.api.version>
         <junit.version>5.13.4</junit.version>
     </properties>
 
@@ -27,10 +28,8 @@
         <dependency>
             <groupId>io.papermc.paper</groupId>
             <artifactId>paper-api</artifactId>
-            <!-- Từ Minecraft 26.1 Paper đổi quy ước: 26.3.build.<số> (không còn -R0.1-SNAPSHOT). Maven không có '+',
-                 nên dùng khoảng phiên bản: mọi build của 26.3 trở lên. UNVERIFIED trên máy này (không truy cập được repo.papermc.io);
-                 nếu Maven không phân giải được, thay bằng số build cụ thể xem tại https://papermc.io/downloads/paper -->
-            <version>[26.3.build,)</version>
+            <!-- Exact stable build for reproducible Paper 26.3 compilation. -->
+            <version>${paper.api.version}</version>
             <scope>provided</scope>
         </dependency>
         <dependency>
