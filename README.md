@@ -66,13 +66,16 @@ tương tác, nhưng không phải packet firewall và không thể bảo đảm
 ### Tối ưu hiệu năng AntiESP
 
 - Entity Occlusion không gọi `getNearbyEntities()` quanh từng người chơi mỗi lượt. Danh sách mục tiêu được tạo từ `PlayerTrackEntityEvent` và dọn qua `PlayerUntrackEntityEvent`.
-- Mỗi người chơi rà soát tối đa `max-checks-per-pass` entity mỗi lượt; hàng đợi vòng tròn chia tải mà không tạo danh sách tạm theo toàn bộ entity xung quanh.
-- Chu kỳ mặc định là 20 tick (1 giây), tác vụ được lệch pha theo UUID để tránh tất cả người chơi cùng raytrace trên một tick.
+- Mỗi người chơi rà soát tối đa `max-checks-per-pass` entity mỗi lượt; hàng đợi vòng tròn chia tải mà không tạo danh sách tạm theo toàn bộ entity xung quanh. ID stale cũng tiêu thụ ngân sách nên dọn hàng đợi luôn bị giới hạn.
+- Chu kỳ mặc định là 30 tick (1,5 giây), tác vụ được lệch pha theo UUID để tránh tất cả người chơi cùng raytrace trên một tick.
+- Trong mỗi lượt, vị trí người chơi và vector mắt được chụp một lần; phép tính khoảng cách dùng tọa độ trực tiếp thay vì cấp phát nhiều `Location` cho từng candidate.
 - Raycast thử tâm hitbox trước; chỉ khi bị che mới kiểm tra thêm bốn điểm. Đường ray xác nhận chunk đã tải trước, tránh ép server tải chunk ngoài tầm nhìn.
 - Interaction Guard cache kết quả cùng tick, tránh raycast lặp giữa BlockDamage/BlockBreak/Interact cho cùng một mục tiêu.
 - `/legendary antiesp` hiển thị số candidate, checks, thời gian scan trung bình/tối đa và lượng raycast Interaction Guard.
 
-Cấu hình mặc định ưu tiên giảm tải. Với mật độ entity cao, tăng `update-interval-ticks` lên 30–40 hoặc giảm `max-checks-per-pass` xuống 24–32. Đổi lại, entity vừa bị che khuất có thể mất thêm thời gian mới được ẩn. Không có cấu hình nào đảm bảo 0% CPU overhead.
+Cấu hình mặc định được cân bằng cho máy chủ khoảng **2 vCPU / 16 GB RAM / 30 GB disk**: `max-distance: 64`, `update-interval-ticks: 30`, `max-checks-per-pass: 32`. Mỗi người chơi được xử lý tối đa 32 ID candidate trong mỗi lượt 1,5 giây; số raycast thực tế phụ thuộc số entity đang được track và line-of-sight.
+
+Với CPU thường xuyên chạm 200%, có thể giảm `max-checks-per-pass` xuống 24 hoặc tăng chu kỳ lên 40 tick. Đổi lại, entity vừa bị che khuất có thể mất thêm thời gian mới được ẩn. Không có cấu hình nào đảm bảo 0% CPU overhead.
 
 
 LegendaryPaper không khai báo hoặc yêu cầu Raytrace, PacketEvents hay ProtocolLib. Lớp AntiESP hiện dùng trực tiếp Paper API:
@@ -160,9 +163,10 @@ SAU KHI báo cáo giải mã + giải nén + phân tích thành công.
 
 ## Cấu hình
 
-`config.yml` có `config-version: 4`. Khi nâng cấp từ bản cũ, plugin sao lưu `config.yml.bak-v<N>`, bổ sung khóa
-còn thiếu (kèm chú thích) và thay thông điệp kick mặc định cũ nhắc "Fabric 1.20.4". Ghi file lỗi thì không làm
-plugin dừng.
+`config.yml` có `config-version: 5`. Khi nâng cấp từ bản cũ, plugin sao lưu `config.yml.bak-v<N>`, bổ sung khóa
+còn thiếu (kèm chú thích), thay thông điệp kick mặc định cũ nhắc "Fabric 1.20.4" và chỉ điều chỉnh hai giá trị AntiESP
+nếu chúng vẫn đúng bằng mặc định cũ của v4 (20 tick / 48 checks). Các giá trị người dùng đã tùy chỉnh khác được giữ nguyên.
+Ghi file lỗi thì không làm plugin dừng.
 
 ## Giới hạn cần biết
 

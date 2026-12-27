@@ -4,6 +4,7 @@ import io.papermc.paper.event.player.PlayerTrackEntityEvent;
 import io.papermc.paper.event.player.PlayerUntrackEntityEvent;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -28,7 +29,7 @@ import java.util.concurrent.atomic.LongAdder;
 public final class EntityOcclusionManager implements Listener {
 
     private static final int MIN_INTERVAL_TICKS = 10;
-    private static final int DEFAULT_MAX_CHECKS_PER_PASS = 48;
+    private static final int DEFAULT_MAX_CHECKS_PER_PASS = 32;
 
     private final LegendaryAddonPlugin plugin;
     private final Map<UUID, ConcurrentHashMap<UUID, Entity>> candidatesByViewer = new ConcurrentHashMap<>();
@@ -45,7 +46,7 @@ public final class EntityOcclusionManager implements Listener {
 
     private volatile boolean enabled = true;
     private volatile int maxDistance = 64;
-    private volatile int intervalTicks = 20;
+    private volatile int intervalTicks = 30;
     private volatile int maxChecksPerPass = DEFAULT_MAX_CHECKS_PER_PASS;
 
     public EntityOcclusionManager(LegendaryAddonPlugin plugin) {
@@ -153,7 +154,10 @@ public final class EntityOcclusionManager implements Listener {
                 || target.getWorld() != viewer.getWorld()) {
             return false;
         }
-        return target.getLocation().distanceSquared(viewer.getLocation()) <= (double) maxDistance * maxDistance;
+        double dx = target.getX() - viewer.getX();
+        double dy = target.getY() - viewer.getY();
+        double dz = target.getZ() - viewer.getZ();
+        return dx * dx + dy * dy + dz * dz <= (double) maxDistance * maxDistance;
     }
 
     private void start(Player player) {
@@ -233,6 +237,11 @@ public final class EntityOcclusionManager implements Listener {
         }
 
         long startedAt = System.nanoTime();
+        Location viewerLocation = viewer.getLocation();
+        Location eyeLocation = viewer.getEyeLocation();
+        double viewerX = viewerLocation.getX();
+        double viewerY = viewerLocation.getY();
+        double viewerZ = viewerLocation.getZ();
         double rangeSq = (double) maxDistance * maxDistance;
         double releaseRangeSq = (double) (maxDistance + 8) * (maxDistance + 8);
         ConcurrentHashMap<UUID, Entity> hidden = hiddenByViewer.get(viewerId);
@@ -244,18 +253,21 @@ public final class EntityOcclusionManager implements Listener {
             if (targetId == null) {
                 break;
             }
+            processed++; // Stale IDs also consume budget: queue cleanup must remain bounded.
             Entity target = candidates.get(targetId);
             if (target == null) {
                 continue; // stale queue entry left by a normal untrack
             }
-            processed++;
 
             if (!target.isValid() || target.getWorld() != viewer.getWorld()) {
                 release(viewer, targetId, target, candidates, hidden);
                 continue;
             }
 
-            double distanceSquared = target.getLocation().distanceSquared(viewer.getLocation());
+            double dx = target.getX() - viewerX;
+            double dy = target.getY() - viewerY;
+            double dz = target.getZ() - viewerZ;
+            double distanceSquared = dx * dx + dy * dy + dz * dz;
             if (distanceSquared > releaseRangeSq) {
                 release(viewer, targetId, target, candidates, hidden);
                 continue;
@@ -270,7 +282,7 @@ public final class EntityOcclusionManager implements Listener {
             }
 
             entitiesChecked.increment();
-            boolean occluded = VisibilityRaycast.isEntityOccluded(viewer.getEyeLocation(), target);
+            boolean occluded = VisibilityRaycast.isEntityOccluded(eyeLocation, target);
             boolean currentlyHidden = hidden != null && hidden.containsKey(targetId);
 
             if (occluded && !currentlyHidden) {

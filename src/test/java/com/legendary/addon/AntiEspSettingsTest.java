@@ -15,10 +15,21 @@ class AntiEspSettingsTest {
 
         assertTrue(settings.entityOcclusionEnabled());
         assertEquals(64, settings.entityOcclusionRange());
-        assertEquals(20, settings.entityOcclusionIntervalTicks());
-        assertEquals(48, settings.entityOcclusionMaxChecksPerPass());
+        assertEquals(30, settings.entityOcclusionIntervalTicks());
+        assertEquals(32, settings.entityOcclusionMaxChecksPerPass());
         assertTrue(settings.interactionGuardEnabled());
         assertFalse(settings.containerGuardEnabled());
+    }
+
+    @Test
+    void customAntiEspBudgetIsPreserved() {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.set("anti-esp.entity-occlusion.update-interval-ticks", 25);
+        yaml.set("anti-esp.entity-occlusion.max-checks-per-pass", 40);
+        Settings settings = Settings.from(yaml);
+
+        assertEquals(25, settings.entityOcclusionIntervalTicks());
+        assertEquals(40, settings.entityOcclusionMaxChecksPerPass());
     }
 
     @Test
@@ -30,7 +41,7 @@ class AntiEspSettingsTest {
         Settings settings = Settings.from(yaml);
 
         assertEquals(128, settings.entityOcclusionRange());
-        assertEquals(2, settings.entityOcclusionIntervalTicks());
+        assertEquals(10, settings.entityOcclusionIntervalTicks());
         assertEquals(128, settings.entityOcclusionMaxChecksPerPass());
     }
 }

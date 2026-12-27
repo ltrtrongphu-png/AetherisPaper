@@ -110,8 +110,8 @@ public final class Settings {
                 mini.deserialize(config.getString("messages.verification-pending", DEFAULT_PENDING_MESSAGE)),
                 config.getBoolean("anti-esp.entity-occlusion.enabled", true),
                 clamp(config.getInt("anti-esp.entity-occlusion.max-distance", 64), 8, 128),
-                clamp(config.getInt("anti-esp.entity-occlusion.update-interval-ticks", 20), 2, 40),
-                clamp(config.getInt("anti-esp.entity-occlusion.max-checks-per-pass", 48), 8, 128),
+                clamp(config.getInt("anti-esp.entity-occlusion.update-interval-ticks", 30), 10, 40),
+                clamp(config.getInt("anti-esp.entity-occlusion.max-checks-per-pass", 32), 8, 128),
                 config.getBoolean("anti-esp.interaction-guard.enabled", true));
     }
 

@@ -5,7 +5,7 @@
 # ai có tệp này có thể giả làm server của bạn.
 
 # Phiên bản định dạng config. Plugin tự nâng cấp (có sao lưu config.yml.bak-v<N>); đừng sửa tay số này.
-config-version: 4
+config-version: 5
 
 handshake:
   # Khóa nào dùng để ký (0 - 255). Đổi số này CẦN KHỞI ĐỘNG LẠI server (/legendary reload không áp dụng).
@@ -49,10 +49,10 @@ anti-esp:
     enabled: true
     # Khoảng cách tối đa rà soát entity bị vật cản che khuất (8 - 128 block).
     max-distance: 64
-    # Chu kỳ rà soát mặc định 20 tick (1 giây). Tăng lên 30-40 nếu server có rất nhiều entity.
-    update-interval-ticks: 20
-    # Số entity tối đa rà soát mỗi lượt của từng người chơi; phần còn lại xử lý ở lượt kế tiếp.
-    max-checks-per-pass: 48
+    # Hồ sơ cân bằng cho server 2 vCPU: 30 tick (1,5 giây). Tăng lên 40 nếu CPU thường xuyên quá tải.
+    update-interval-ticks: 30
+    # Ngân sách mỗi người chơi mỗi lượt; cả ID stale trong hàng đợi cũng tính vào giới hạn này.
+    max-checks-per-pass: 32
   interaction-guard:
     enabled: true
 

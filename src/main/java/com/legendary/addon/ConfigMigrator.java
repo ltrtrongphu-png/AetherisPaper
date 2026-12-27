@@ -24,7 +24,7 @@ import java.util.List;
  */
 final class ConfigMigrator {
 
-    static final int CURRENT_VERSION = 4;
+    static final int CURRENT_VERSION = 5;
 
     /** Giá trị mặc định cũ (v3.0.0) chứa tên phiên bản Minecraft ghi cứng. Chỉ thay nếu người dùng chưa sửa. */
     static final String OLD_KICK_MISSING_DEFAULT =
@@ -60,6 +60,9 @@ final class ConfigMigrator {
         }
 
         List<String> added = new ArrayList<>();
+        if (version < 5) {
+            tuneLegacyAntiEspDefaults(user, defaults, added);
+        }
         for (String key : defaults.getKeys(true)) {
             if (defaults.isConfigurationSection(key) || user.contains(key)) {
                 continue;
@@ -90,6 +93,30 @@ final class ConfigMigrator {
                     "Không ghi được config.yml đã nâng cấp (" + ex.getMessage() + "). Plugin vẫn chạy với giá trị mặc định cho khóa còn thiếu.");
         }
         return new Result(true, version, backup, List.copyOf(added), null);
+    }
+
+    /**
+     * Tune only the exact old defaults shipped by v4. Any other value is treated as user customization.
+     */
+    static void tuneLegacyAntiEspDefaults(YamlConfiguration user, YamlConfiguration defaults, List<String> added) {
+        tuneLegacyValue(user, defaults, added, "anti-esp.entity-occlusion.update-interval-ticks", 20);
+        tuneLegacyValue(user, defaults, added, "anti-esp.entity-occlusion.max-checks-per-pass", 48);
+    }
+
+    private static void tuneLegacyValue(YamlConfiguration user, YamlConfiguration defaults,
+                                        List<String> added, String key, int previousDefault) {
+        Object value = user.get(key);
+        if (!(value instanceof Number number) || number.intValue() != previousDefault) {
+            return;
+        }
+        int optimized = defaults.getInt(key, previousDefault);
+        if (optimized == previousDefault) {
+            return;
+        }
+        user.set(key, optimized);
+        user.setComments(key, defaults.getComments(key));
+        user.setInlineComments(key, defaults.getInlineComments(key));
+        added.add(key + " (tuned from legacy default " + previousDefault + " to " + optimized + ")");
     }
 
     private static Path uniqueBackup(Path config, int version) {

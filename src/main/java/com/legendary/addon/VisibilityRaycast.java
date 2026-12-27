@@ -90,28 +90,28 @@ final class VisibilityRaycast {
             double midY = (minY + maxY) * 0.5;
             double midZ = (minZ + maxZ) * 0.5;
 
-            if (!isPointOccluded(eye, midX, midY, midZ)) {
+            Vector origin = eye.toVector();
+            if (!isPointOccluded(eye, origin, midX, midY, midZ)) {
                 return false;
             }
-            if (!isPointOccluded(eye, midX, Math.min(maxY - 0.05, minY + 0.12), midZ)) {
+            if (!isPointOccluded(eye, origin, midX, Math.min(maxY - 0.05, minY + 0.12), midZ)) {
                 return false;
             }
-            if (!isPointOccluded(eye, midX, Math.max(minY + 0.05, maxY - 0.12), midZ)) {
+            if (!isPointOccluded(eye, origin, midX, Math.max(minY + 0.05, maxY - 0.12), midZ)) {
                 return false;
             }
-            if (!isPointOccluded(eye, minX + (maxX - minX) * 0.12, midY, midZ)) {
+            if (!isPointOccluded(eye, origin, minX + (maxX - minX) * 0.12, midY, midZ)) {
                 return false;
             }
-            return isPointOccluded(eye, maxX - (maxX - minX) * 0.12, midY, midZ);
+            return isPointOccluded(eye, origin, maxX - (maxX - minX) * 0.12, midY, midZ);
         } catch (IllegalArgumentException | IllegalStateException ex) {
             // Fail open on an invalid/unloaded entity snapshot; never hide the wrong entity.
             return false;
         }
     }
 
-    private static boolean isPointOccluded(Location eye, double targetX, double targetY, double targetZ) {
+    private static boolean isPointOccluded(Location eye, Vector origin, double targetX, double targetY, double targetZ) {
         World world = eye.getWorld();
-        Vector origin = eye.toVector();
         Vector target = new Vector(targetX, targetY, targetZ);
         Vector delta = target.clone().subtract(origin);
         double totalDistance = delta.length();

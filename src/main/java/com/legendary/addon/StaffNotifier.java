@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Gửi cảnh báo cho staff (quyền legendary.addon.notify), console và file log. Chỉ gọi từ main thread. */
 public final class StaffNotifier {
@@ -33,6 +34,7 @@ public final class StaffNotifier {
     private static final long MAX_LOG_BYTES = 5L * 1024 * 1024;
     private final Object logLock = new Object();
     private final Queue<String> logQueue = new ConcurrentLinkedQueue<>();
+    private final AtomicBoolean logDrainScheduled = new AtomicBoolean();
 
     public StaffNotifier(LegendaryAddonPlugin plugin) {
         this.plugin = plugin;
@@ -113,9 +115,33 @@ public final class StaffNotifier {
                     .append('\n');
         }
         logQueue.add(sb.toString());
-        if (plugin.isEnabled()) {
-            Bukkit.getAsyncScheduler().runNow(plugin, task -> drainLog());
-        } else {
+        scheduleLogDrain();
+    }
+
+    /** Chỉ giữ tối đa một tác vụ ghi log bất đồng bộ đang chờ/chạy. */
+    private void scheduleLogDrain() {
+        if (!plugin.isEnabled()) {
+            drainLog();
+            return;
+        }
+        if (!logDrainScheduled.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            Bukkit.getAsyncScheduler().runNow(plugin, task -> {
+                try {
+                    drainLog();
+                } finally {
+                    logDrainScheduled.set(false);
+                    // Covers a log arriving after the current drain observed an empty queue.
+                    if (!logQueue.isEmpty() && plugin.isEnabled()) {
+                        scheduleLogDrain();
+                    }
+                }
+            });
+        } catch (RuntimeException ex) {
+            logDrainScheduled.set(false);
+            // Preserve queued audit data if shutdown races task submission.
             drainLog();
         }
     }

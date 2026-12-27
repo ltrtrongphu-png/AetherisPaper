@@ -8,6 +8,11 @@
 - Added AntiESP settings and bumped config migration to version 4.
 - Reworked Entity Occlusion into event-fed candidates with a bounded round-robin queue and staggered player schedulers.
 - Reduced raycast allocations, guarded unloaded chunks and cached duplicate same-tick Interaction Guard decisions.
+- Fixed stale queue cleanup so every dequeued candidate, including stale IDs, consumes the per-player pass budget.
+- Tuned the default AntiESP scan budget for a 2-vCPU host (30 ticks / 32 candidates per viewer pass) and migrated only unchanged v4 defaults.
+- Reused per-scan player coordinates/eye snapshots to avoid repeated Location allocations.
+- Coalesced asynchronous flagged-mod log writes so simultaneous alerts share one file-writer task.
+- Bumped config migration to version 5 and added regression coverage for the new defaults and preserved custom values.
 
 
 ## Previous optional provider prototype (removed)
