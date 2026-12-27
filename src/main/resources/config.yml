@@ -1,0 +1,95 @@
+# ===================== LegendaryPlugin Add-on =====================
+# Server tự sinh cặp khóa Ed25519 lần đầu chạy (plugins/LegendaryPluginAddon/keys/server_<keyId>_*.key).
+# Chạy "/legendary exportkey" để lấy dòng Trust Anchor 'keyId:base64' (khóa CÔNG KHAI, không bí mật), dán vào
+# legendary-trustanchor.txt của mod rồi build mod. KHÔNG bao giờ chia sẻ tệp server_<keyId>_private.key -
+# ai có tệp này có thể giả làm server của bạn.
+
+# Phiên bản định dạng config. Plugin tự nâng cấp (có sao lưu config.yml.bak-v<N>); đừng sửa tay số này.
+config-version: 2
+
+handshake:
+  # Khóa nào dùng để ký (0 - 255). Đổi số này CẦN KHỞI ĐỘNG LẠI server (/legendary reload không áp dụng).
+  # Dùng khi xoay khóa: tạo keyId mới, phát hành mod có cả hai keyId, đổi số này, sau đó thu hồi khóa cũ trong mod.
+  key-id: 1
+  # Số giây chờ mod phản hồi (lúc vào server, và sau mỗi lần hỏi lại định kỳ bên dưới) (3 - 120).
+  timeout-seconds: 10
+  # Cứ bao nhiêu phút thì hỏi lại một lần trong suốt phiên chơi, không chỉ lúc vào server (5 - 180).
+  # 0 = tắt, chỉ xác minh một lần lúc vào. Không phản hồi kịp lần hỏi lại KHÔNG bị kick, chỉ báo staff
+  # (tránh kick oan người đang lag); không có mod / handshake lỗi NGAY LÚC VÀO thì vẫn áp dụng kick-if-missing-mod.
+  heartbeat-minutes: 20
+  # true: kick người chơi không có mod / mod sai phiên bản / handshake không hợp lệ.
+  # false: chỉ cảnh báo staff (nên để false khi đang thử nghiệm).
+  # Lưu ý: mod lạ hoặc hash không khớp allowlist KHÔNG bao giờ bị kick, chỉ báo cho staff.
+  kick-if-missing-mod: true
+
+# Cổng xác minh: người chơi CHƯA có báo cáo mod hợp lệ (PENDING) bị chặn tương tác với thế giới (đập/đặt khối, mở rương
+# và kho đồ, tương tác khối/thực thể, thả/nhặt đồ) và KHÔNG được lộ container thật. Sau báo cáo hợp lệ đầu tiên họ thành
+# VERIFIED (kể cả khi có mod chưa duyệt: mod lạ chỉ báo staff). Quyền legendary.addon.bypass.handshake được miễn.
+# Cổng hoạt động theo kiểu FAIL-CLOSED: mọi lỗi nội bộ đều dẫn tới chặn, không bao giờ cho qua.
+verification-gate:
+  enabled: true
+  # true: nếu một lần hỏi định kỳ không được trả lời, đưa người chơi về PENDING cho tới khi có báo cáo hợp lệ mới
+  # (plugin hỏi lại ngay tối đa 3 lần). false: chỉ báo staff, giữ nguyên VERIFIED (tránh khóa oan người đang lag).
+  revert-on-heartbeat-failure: false
+  # Khoảng cách tối thiểu (giây) giữa hai thông báo "chưa xác minh" gửi cho cùng một người (1 - 60).
+  message-cooldown-seconds: 3
+
+alerts:
+  # Số mod tối đa liệt kê trong một tin cảnh báo gửi staff (1 - 50).
+  max-listed-mods: 12
+  notify-console: true
+  # Báo staff khi có người chơi không gửi handshake (chỉ có tác dụng nếu staff có quyền legendary.addon.notify).
+  notify-missing-mod: true
+  # Ghi mỗi mod bị cảnh báo vào plugins/LegendaryPluginAddon/flagged-mods.log (ghi bất đồng bộ).
+  log-to-file: true
+
+# Giấu rương/thùng/ender chest khỏi người chơi ở xa, trả về đúng khối thật khi họ đến gần.
+# Dùng cùng kỹ thuật các plugin chống x-ray (như Orebfuscator) dùng cho quặng, áp dụng cho container.
+# Tác dụng với MỌI client xem bản đồ từ xa, không chỉ người có cài mod LegendaryMod.
+container-guard:
+  enabled: true
+  # Khoảng cách (khối) để lộ ra khối thật khi người chơi đến gần.
+  reveal-radius: 12
+  # Bao lâu kiểm tra lại khoảng cách một lần cho mỗi người chơi (tick, 20 tick = 1 giây).
+  check-interval-ticks: 10
+  # Khi ai đó ĐẶT một container mới, chỉ người chơi khác trong bán kính này (khối) mới được giấu
+  # ngay lập tức (ước lượng "khả năng cao họ đã tải chunk đó"); người ở xa hơn sẽ được xử lý bình
+  # thường khi chunk đó tải cho họ sau này.
+  place-notify-radius: 128
+  # Khi plugin bật (hoặc /legendary reload) lúc người chơi đã online từ trước, quét lại chunk trong
+  # bán kính này (tính bằng chunk) quanh họ để áp dụng giấu ngay, không cần đợi họ di chuyển sang
+  # chunk mới. Chỉ quét chunk ĐANG THẬT SỰ tải trên server nên đặt cao hơn view-distance cũng an toàn.
+  catchup-radius-chunks: 10
+  # Khối giả hiển thị cho người ở xa hơn reveal-radius.
+  disguise-material: STONE
+  # Những loại khối được coi là "container cần giấu". KHÔNG gồm hopper/dispenser/dropper/furnace
+  # theo mặc định: đây thường là bộ phận máy móc/nông trại redstone, số lượng rất nhiều và giấu
+  # chúng không phục vụ mục đích chống x-ray loot mà chỉ tốn hiệu năng và gây rối hình ảnh.
+  container-types:
+    - CHEST
+    - TRAPPED_CHEST
+    - BARREL
+    - ENDER_CHEST
+    - SHULKER_BOX
+    - WHITE_SHULKER_BOX
+    - ORANGE_SHULKER_BOX
+    - MAGENTA_SHULKER_BOX
+    - LIGHT_BLUE_SHULKER_BOX
+    - YELLOW_SHULKER_BOX
+    - LIME_SHULKER_BOX
+    - PINK_SHULKER_BOX
+    - GRAY_SHULKER_BOX
+    - LIGHT_GRAY_SHULKER_BOX
+    - CYAN_SHULKER_BOX
+    - PURPLE_SHULKER_BOX
+    - BLUE_SHULKER_BOX
+    - BROWN_SHULKER_BOX
+    - GREEN_SHULKER_BOX
+    - RED_SHULKER_BOX
+    - BLACK_SHULKER_BOX
+
+messages:
+  prefix: "<gradient:#ffaa00:#ff5500><bold>[Legendary Add-on]</bold></gradient> "
+  kick-missing-mod: "<red>Server yêu cầu bạn cài mod <yellow>LegendaryMod</yellow> để vào chơi.<newline><gray>Hãy liên hệ staff để lấy file mod.</gray>"
+  kick-invalid-mod: "<red>Mod <yellow>LegendaryMod</yellow> của bạn không hợp lệ hoặc đã cũ.<newline><gray>Hãy cài lại phiên bản mới nhất do staff cung cấp.</gray>"
+  verification-pending: "<yellow>Bạn chưa được xác minh mod <white>LegendaryMod</white>, nên chưa thể tương tác. Hãy chờ vài giây hoặc cài lại mod.</yellow>"
