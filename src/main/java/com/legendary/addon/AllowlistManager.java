@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
@@ -41,6 +42,8 @@ public final class AllowlistManager {
     private final Object writeLock = new Object();
     /** Nội dung allowlist mới nhất chưa được ghi xuống đĩa (các lần lưu liên tiếp được gộp lại). */
     private final AtomicReference<String> pendingContent = new AtomicReference<>();
+    /** Gộp nhiều thay đổi allowlist vào tối đa một tác vụ ghi bất đồng bộ. */
+    private final AtomicBoolean writeScheduled = new AtomicBoolean();
     private volatile Map<String, Set<String>> allowed = Map.of();
 
     public AllowlistManager(LegendaryAddonPlugin plugin) {
@@ -232,11 +235,39 @@ public final class AllowlistManager {
 
     private void saveAsync(String content) {
         pendingContent.set(content);
+        schedulePendingWrite();
+    }
+
+    /** Chỉ cho phép một task writer chờ/chạy; thay đổi phát sinh trong lúc ghi sẽ được gom vào lượt kế tiếp. */
+    private void schedulePendingWrite() {
         if (!plugin.isEnabled()) {
             flushBlocking(); // plugin đang tắt: không thể lập lịch nữa nên ghi ngay
             return;
         }
-        Bukkit.getAsyncScheduler().runNow(plugin, task -> writePending());
+        if (!writeScheduled.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            Bukkit.getAsyncScheduler().runNow(plugin, task -> {
+                try {
+                    writePending();
+                } finally {
+                    writeScheduled.set(false);
+                    // Đảm bảo không bỏ sót thay đổi đến đúng lúc writer đang kết thúc.
+                    if (pendingContent.get() != null && plugin.isEnabled()) {
+                        schedulePendingWrite();
+                    }
+                }
+            });
+        } catch (RuntimeException ex) {
+            writeScheduled.set(false);
+            if (!plugin.isEnabled()) {
+                flushBlocking();
+            } else {
+                plugin.getComponentLogger().error("Không lập lịch được tác vụ ghi allowlist.yml; dữ liệu vẫn nằm trong hàng đợi.",
+                        ex);
+            }
+        }
     }
 
     /** Ghi đồng bộ phần còn chờ. Chỉ gọi trong onDisable để không mất thay đổi khi tắt server. */
