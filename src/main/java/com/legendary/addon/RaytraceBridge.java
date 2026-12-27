@@ -169,7 +169,10 @@ public final class RaytraceBridge implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
-        resetPlayer(event.getPlayer());
+        Player player = event.getPlayer();
+        // TeleportEvent fires before the server commits the new location. Reset on the player's
+        // next scheduled turn so the visibility engine snapshots the destination, not the origin.
+        player.getScheduler().runDelayed(plugin, task -> resetPlayer(player), null, 1L);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
