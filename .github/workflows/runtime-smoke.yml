@@ -266,6 +266,34 @@ jobs:
           done
           ! grep -Fq '"runtime_smoke_mod":' plugins/LegendaryPluginAddon/allowlist.yml
 
+          # Burst regression: many allow/disallow updates must converge to the final snapshot on disk.
+          for _ in $(seq 1 32); do
+            printf 'legendary allow runtime_burst_mod *\\n' >&9
+            printf 'legendary disallow runtime_burst_mod *\\n' >&9
+          done
+          printf 'legendary allow runtime_burst_mod *\\n' >&9
+          for _ in $(seq 1 20); do
+            if grep -Fq '"runtime_burst_mod":' plugins/LegendaryPluginAddon/allowlist.yml; then
+              break
+            fi
+            sleep 1
+          done
+          grep -Fq '"runtime_burst_mod":' plugins/LegendaryPluginAddon/allowlist.yml
+
+          send_command 'legendary reload'
+          wait_for_log 'Đã nạp lại config.yml và allowlist.yml' 30
+          send_command 'legendary list runtime_burst_mod'
+          wait_for_log 'runtime_burst_mod: *' 15
+          send_command 'legendary disallow runtime_burst_mod *'
+          wait_for_log 'Đã gỡ runtime_burst_mod (*) khỏi allowlist.' 15
+          for _ in $(seq 1 20); do
+            if ! grep -Fq '"runtime_burst_mod":' plugins/LegendaryPluginAddon/allowlist.yml; then
+              break
+            fi
+            sleep 1
+          done
+          ! grep -Fq '"runtime_burst_mod":' plugins/LegendaryPluginAddon/allowlist.yml
+
           send_command 'legendary exportkey'
           wait_for_log 'Dòng Trust Anchor' 15
 
