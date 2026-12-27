@@ -125,6 +125,17 @@ public final class LegendaryCommand {
             guardStatus(sender(ctx));
             return Command.SINGLE_SUCCESS;
         }));
+        root.then(Commands.literal("antiesp").executes(ctx -> {
+            antiEspStatus(sender(ctx));
+            return Command.SINGLE_SUCCESS;
+        }));
+        root.then(Commands.literal("packets")
+                .then(Commands.argument("player", StringArgumentType.word())
+                        .suggests(this::suggestOnlinePlayers)
+                        .executes(ctx -> {
+                            packetStats(sender(ctx), StringArgumentType.getString(ctx, "player"));
+                            return Command.SINGLE_SUCCESS;
+                        })));
         root.then(Commands.literal("exportkey").executes(ctx -> {
             exportKey(sender(ctx));
             return Command.SINGLE_SUCCESS;
@@ -163,6 +174,10 @@ public final class LegendaryCommand {
                 .append(Component.text(" - xem allowlist hiện tại", NamedTextColor.GRAY)));
         sender.sendMessage(Component.text("/legendary guard-status", NamedTextColor.YELLOW)
                 .append(Component.text(" - xem tình trạng tính năng giấu rương/thùng (container-guard)", NamedTextColor.GRAY)));
+        sender.sendMessage(Component.text("/legendary antiesp", NamedTextColor.YELLOW)
+                .append(Component.text(" - trạng thái Raytrace AntiESP và packet diagnostics", NamedTextColor.GRAY)));
+        sender.sendMessage(Component.text("/legendary packets <người chơi>", NamedTextColor.YELLOW)
+                .append(Component.text(" - thống kê packet outbound đã quan sát", NamedTextColor.GRAY)));
         sender.sendMessage(Component.text("/legendary exportkey", NamedTextColor.YELLOW)
                 .append(Component.text(" - in Ed25519 public key để dán vào mod LegendaryMod", NamedTextColor.GRAY)));
     }
@@ -213,6 +228,47 @@ public final class LegendaryCommand {
 
     private void guardStatus(CommandSender sender) {
         sender.sendMessage(Component.text("ContainerGuard: " + containerGuard.statusSummary(), NamedTextColor.GOLD));
+    }
+
+    private void antiEspStatus(CommandSender sender) {
+        RaytraceBridge raytrace = plugin.raytrace();
+        PacketEventsBridge packetEvents = plugin.packetEvents();
+        sender.sendMessage(Component.text("AntiESP / packet diagnostics:", NamedTextColor.GOLD));
+        sender.sendMessage(Component.text("Raytrace: " + (raytrace == null ? "NOT INITIALIZED" : raytrace.statusSummary()),
+                NamedTextColor.WHITE));
+        sender.sendMessage(Component.text("PacketEvents: " + (packetEvents == null ? "NOT INITIALIZED" : packetEvents.statusSummary()),
+                NamedTextColor.WHITE));
+        if (sender instanceof Player player && raytrace != null) {
+            sender.sendMessage(Component.text("World " + player.getWorld().getName() + " protected by Raytrace: "
+                    + raytrace.isWorldProtected(player.getWorld()), NamedTextColor.GRAY));
+        }
+        sender.sendMessage(Component.text("Fallback: " + containerGuard.statusSummary(), NamedTextColor.GRAY));
+        sender.sendMessage(Component.text("Packet counts are observational only; they do not prove that every secret block/entity was filtered.",
+                NamedTextColor.YELLOW));
+    }
+
+    private void packetStats(CommandSender sender, String playerName) {
+        Player target = Bukkit.getPlayerExact(playerName);
+        if (target == null || !target.isOnline()) {
+            sender.sendMessage(Component.text("Người chơi không online: " + playerName, NamedTextColor.RED));
+            return;
+        }
+        PacketEventsBridge packets = plugin.packetEvents();
+        if (packets == null || !packets.statusSummary().contains("monitor active")) {
+            sender.sendMessage(Component.text("PacketEvents monitor chưa hoạt động: "
+                    + (packets == null ? "chưa khởi tạo" : packets.statusSummary()), NamedTextColor.YELLOW));
+            return;
+        }
+        PacketMetrics.Snapshot stats = packets.snapshot(target.getUniqueId());
+        sender.sendMessage(Component.text("Packet outbound đã quan sát của " + target.getName() + ":", NamedTextColor.GOLD));
+        sender.sendMessage(Component.text("Chunk: " + stats.chunks()
+                + " | Block update: " + stats.blockUpdates()
+                + " | Block entity/NBT: " + stats.blockEntities(), NamedTextColor.WHITE));
+        sender.sendMessage(Component.text("Entity spawn: " + stats.entitySpawns()
+                + " | Entity state: " + stats.entityState()
+                + " | Âm thanh/particle/event: " + stats.hiddenActivity(), NamedTextColor.WHITE));
+        sender.sendMessage(Component.text("Tổng packet thuộc nhóm theo dõi: " + stats.totalTracked()
+                + ". Đây là bộ đếm chẩn đoán, không phải bằng chứng packet đã bị mask.", NamedTextColor.GRAY));
     }
 
     /** In dòng Trust Anchor {@code keyId:base64} (CHỈ khóa công khai) để dán vào legendary-trustanchor.txt của mod. */
