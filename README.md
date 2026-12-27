@@ -30,20 +30,23 @@ Có thể override API dùng để biên dịch:
 
     mvn -B -Dpaper.api.version=26.3.build.278-stable clean verify
 
-## Cài đặt
+## Cài đặt và ghép cặp với LegendaryFabric
 
-1. Chạy server một lần: plugin tự sinh `plugins/LegendaryPluginAddon/keys/server_1_private.key` và
-   `server_1_public.key` (số `1` = `handshake.key-id`). **Không bao giờ chia sẻ file private.**
-   Nếu có khóa v3 cũ (`server_private.key`/`server_public.key`), plugin tự chuyển thành `server_1_*` và đổi
-   tên bản cũ thành `*.v3.bak` (chỉ cho keyId 1).
-2. `legendary exportkey` (console hoặc admin) in đúng **một dòng** dạng `keyId:base64`. Dán nguyên dòng vào
-   `legendary-trustanchor.txt` của mod rồi build mod.
-3. Chạy lệnh bước build mod in ra: `legendary allow legendarymod <sha256>` để khóa hash mod (bắt buộc).
-4. Cho tài khoản staff tin cậy vào với bộ mod chuẩn, rồi `legendary allowall <tên>` cho các mod còn lại.
-5. Khi thử nghiệm đặt `handshake.kick-if-missing-mod: false` (và cân nhắc `verification-gate.enabled`).
+LegendaryPaper là **plugin phía server**; LegendaryFabric là **mod Fabric phía client**. Hai JAR có vị trí cài đặt khác nhau:
+- Paper plugin: thư mục `plugins/` trên server.
+- Fabric client mod: thư mục `mods/` trong instance Minecraft của người chơi.
 
-Xoay khóa: tạo khóa mới bằng cách đổi `handshake.key-id` (ví dụ 2), khởi động lại, thêm dòng `2:...` vào Trust
-Anchor của mod (giữ dòng `1:` cho tới khi mọi người chơi đã cập nhật), sau đó mới thêm `revoked:1`.
+1. Khởi động Paper server một lần. Plugin tự sinh `plugins/LegendaryPluginAddon/keys/server_1_private.key` và `server_1_public.key` (số `1` là `handshake.key-id`). **Không bao giờ chia sẻ file private.** Nếu có khóa v3 cũ, plugin tự chuyển khóa sang `server_1_*` và giữ bản sao lưu `*.v3.bak`.
+2. Cài **LegendaryMod 4.0.0** vào client Fabric cho Minecraft **1.21.4**, cùng Fabric Loader và Fabric API tương ứng. Không đặt JAR client trong `plugins/`.
+3. Mở game một lần để mod tạo file cấu hình:
+   `.minecraft/config/legendarymod/trust-anchors.txt`
+   Với launcher dùng thư mục instance riêng, file nằm trong thư mục `config/legendarymod/` của instance đó.
+4. Chạy `/legendary exportkey` ở console Paper. Lệnh in một dòng dạng `keyId:base64`. Dán nguyên dòng đó vào `trust-anchors.txt` ở client rồi khởi động lại game. Đây là **khóa công khai**; tuyệt đối không sao chép `server_*_private.key` sang máy client.
+5. Thêm hash SHA-256 của JAR client chính thức vào allowlist bằng `/legendary allow legendarymod <sha256>`. Mod gửi ID, phiên bản và hash của JAR khi xác định được nguồn JAR duy nhất; không gửi nội dung file. Mod không có hash sẽ không thể khớp mục allowlist theo hash.
+6. Cho tài khoản staff đáng tin cậy vào bằng bộ mod chuẩn, rồi dùng `/legendary allowall <tên>` khi cần tin cậy các mod khác của tài khoản đó.
+7. Khi thử nghiệm, có thể đặt `handshake.kick-if-missing-mod: false` và đánh giá cẩn thận `verification-gate.enabled` trước khi mở server cho người chơi.
+
+**Không cần build lại LegendaryFabric mỗi khi thay public key của server.** Khi xoay khóa, thêm dòng `keyId:base64` mới vào `trust-anchors.txt` (giữ khóa cũ trong thời gian chuyển tiếp), khởi động lại client để nạp trust anchor mới, sau đó mới cấu hình thu hồi khóa cũ trong quy trình triển khai.
 
 ## Verification Gate
 
