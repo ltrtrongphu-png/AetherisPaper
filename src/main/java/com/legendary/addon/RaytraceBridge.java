@@ -5,6 +5,11 @@ import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 
 import java.lang.reflect.Method;
 
@@ -15,7 +20,7 @@ import java.lang.reflect.Method;
  * RaytraceAPI contract through the provider's class loader, so the GPL-3.0-only engine remains a
  * separately installed plugin and its source/license are not copied into LegendaryPaper.
  */
-public final class RaytraceBridge {
+public final class RaytraceBridge implements Listener {
 
     public enum State {
         MISSING,
@@ -160,6 +165,16 @@ public final class RaytraceBridge {
         } catch (ReflectiveOperationException | RuntimeException ex) {
             markBroken(ex);
         }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onTeleport(PlayerTeleportEvent event) {
+        resetPlayer(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorldChange(PlayerChangedWorldEvent event) {
+        resetPlayer(event.getPlayer());
     }
 
     private synchronized void markBroken(Throwable failure) {
