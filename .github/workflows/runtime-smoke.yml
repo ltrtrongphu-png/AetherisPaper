@@ -139,6 +139,7 @@ jobs:
 
           wait_for_log 'Done (' 180
           wait_for_log 'LegendaryPlugin Add-on đã bật' 30
+          echo 'RUNTIME_MARKER: paper-booted'
 
           # Exercise the real Minecraft status handshake over TCP on the isolated loopback server.
           python3 - <<'PY'
@@ -213,6 +214,7 @@ jobs:
           assert status["players"]["max"] == 2, status
           print("Minecraft status handshake/ping passed for Paper 1.21.4.")
           PY
+          echo 'RUNTIME_MARKER: minecraft-status-ping-passed'
 
           # Confirm real plugin initialization, key generation, config migration and admin commands.
           test -f plugins/LegendaryPluginAddon/keys/server_1_private.key
@@ -231,6 +233,7 @@ jobs:
           wait_for_log 'ContainerGuard: visual-only fallback bật: false' 15
 
 
+          echo 'RUNTIME_MARKER: antiesp-and-guard-status-passed'
           # Exercise allowlist management commands and reject malformed user input.
           send_command 'legendary list runtime_smoke_mod'
           wait_for_log 'runtime_smoke_mod chưa được duyệt.' 15
@@ -266,6 +269,7 @@ jobs:
           done
           ! grep -Fq '"runtime_smoke_mod":' plugins/LegendaryPluginAddon/allowlist.yml
 
+          echo 'RUNTIME_MARKER: basic-allowlist-validation-passed'
           # Burst regression: many allow/disallow updates must converge to the final snapshot on disk.
           for _ in $(seq 1 32); do
             printf 'legendary allow runtime_burst_mod *\\n' >&9
@@ -294,12 +298,14 @@ jobs:
           done
           ! grep -Fq '"runtime_burst_mod":' plugins/LegendaryPluginAddon/allowlist.yml
 
+          echo 'RUNTIME_MARKER: allowlist-burst-passed'
           send_command 'legendary exportkey'
           wait_for_log 'Dòng Trust Anchor' 15
 
           send_command 'legendary reload'
           wait_for_log 'Đã nạp lại config.yml và allowlist.yml' 30
 
+          echo 'RUNTIME_MARKER: reload-success-and-exportkey-passed'
           # Negative-path test: malformed YAML must be rejected without replacing the active settings.
           cp plugins/LegendaryPluginAddon/config.yml "$RUNNER_TEMP/config-good.yml"
           printf 'broken: [unterminated\n' > plugins/LegendaryPluginAddon/config.yml
@@ -310,6 +316,7 @@ jobs:
           wait_for_log 'Đã nạp lại config.yml và allowlist.yml' 30
 
 
+          echo 'RUNTIME_MARKER: config-negative-and-recovery-passed'
           # A broken allowlist must not replace the in-memory snapshot; restoring it must recover cleanly.
           cp plugins/LegendaryPluginAddon/allowlist.yml "$RUNNER_TEMP/allowlist-good.yml"
           printf 'mods: [unterminated\n' > plugins/LegendaryPluginAddon/allowlist.yml
@@ -319,12 +326,14 @@ jobs:
           send_command 'legendary reload'
           wait_for_log 'Đã nạp lại config.yml và allowlist.yml' 30
 
+          echo 'RUNTIME_MARKER: allowlist-negative-and-recovery-passed'
           # Check that the plugin did not throw during enable or command handling.
           if grep -E 'Error occurred while enabling LegendaryPlugin Add-on|Could not load.*LegendaryPluginAddon' "$LOG"; then
             echo 'LegendaryPlugin Add-on emitted a Paper load/enable error.' >&2
             exit 1
           fi
 
+          echo 'RUNTIME_MARKER: all-console-checks-passed'
           printf 'stop\n' >&9
           wait "$PAPER_PID"
           trap - EXIT
