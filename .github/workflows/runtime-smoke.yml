@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: paper-runtime-smoke-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   paper-1-21-4-runtime:
@@ -272,10 +272,10 @@ jobs:
           echo 'RUNTIME_MARKER: basic-allowlist-validation-passed'
           # Burst regression: many allow/disallow updates must converge to the final snapshot on disk.
           for _ in $(seq 1 32); do
-            printf 'legendary allow runtime_burst_mod *\\n' >&9
-            printf 'legendary disallow runtime_burst_mod *\\n' >&9
+            printf 'legendary allow runtime_burst_mod *\n' >&9
+            printf 'legendary disallow runtime_burst_mod *\n' >&9
           done
-          printf 'legendary allow runtime_burst_mod *\\n' >&9
+            printf 'legendary allow runtime_burst_mod *\n' >&9
           for _ in $(seq 1 20); do
             if grep -Fq '"runtime_burst_mod":' plugins/LegendaryPluginAddon/allowlist.yml; then
               break
