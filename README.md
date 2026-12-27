@@ -8,13 +8,12 @@ xác minh tương tác với thế giới (Verification Gate), và giấu rươn
 
 - **Phiên bản tối thiểu:** Paper **1.21.4**.
 - **Dòng stable đã đưa vào CI:** Paper **1.21.4 → 26.3** (26.3 là dòng stable mới nhất đã xác minh tại thời điểm cập nhật).
-- **Preview:** Paper **26.4.1** được kiểm tra riêng trên CI; hiện là nhánh preview/beta, chưa phải cam kết tương thích stable.
+- **Preview đã qua CI:** Paper **26.4.1 beta** cũng build và chạy test thành công, nhưng vẫn là preview; không được coi là cam kết hỗ trợ stable.
 - **Java:** bytecode phát hành là Java 21. Dùng Java 21 cho Paper 1.21.4–1.21.11; Paper 26.1+ yêu cầu Java 25 khi chạy.
 - Chỉ hỗ trợ **Paper** ở trạng thái hiện tại. Không tuyên bố hỗ trợ Spigot/Purpur/Folia cho tới khi có bài test runtime tương ứng.
 
-POM biên dịch mặc định theo API tối thiểu `1.21.4-R0.1-SNAPSHOT`; CI biên dịch và chạy toàn bộ test với API
-Paper 26.3 stable. Nhờ vậy code không vô tình gọi API chỉ tồn tại ở phiên bản mới, còn bytecode Java 21 có thể
-chạy trên runtime Java mới hơn.
+POM biên dịch mặc định theo API tối thiểu `1.21.4-R0.1-SNAPSHOT`; CI kiểm tra cả API 1.21.4, 26.3 stable và
+26.4.1 beta. Bytecode Java 21 chạy được trên runtime Java mới hơn; Paper 26.1+ vẫn cần Java 25 để chạy server.
 
 ## Build và kiểm thử
 
@@ -26,7 +25,7 @@ File: `target/LegendaryPluginAddon-4.0.0.jar` -> thư mục `plugins/`.
 GitHub Actions kiểm tra ba đích:
 1. Paper 1.21.4 / JDK 21 — phiên bản tối thiểu.
 2. Paper 26.3 stable / JDK 25 — dòng stable mới nhất đã xác minh.
-3. Paper 26.4.1 preview / JDK 25 — job riêng, không chặn build stable nếu preview thay đổi API.
+3. Paper 26.4.1 beta / JDK 25 — job preview riêng; lượt kiểm tra hiện tại cũng đã thành công.
 
 Có thể override API dùng để biên dịch:
 
@@ -59,23 +58,10 @@ Lỗi bất ngờ trong gate luôn **đóng** (hạn chế người chơi, khôn
       revert-on-heartbeat-failure: false
       message-cooldown-seconds: 3
 
-Gate xét theo "đã nộp báo cáo hợp lệ", **không** theo allowlist (mod lạ chỉ báo staff). ContainerGuard không
-tiết lộ rương thật cho người chơi đang bị hạn chế.
-
-## AntiESP và lựa chọn công nghệ
-
-ContainerGuard hiện tại **chưa phải** packet-level AntiESP. Khi triển khai module mới, hướng công nghệ đã chọn:
-
-- **PacketEvents 2.15.0+** cho packet interception; nhánh 2.15.x có hỗ trợ Minecraft 1.21.x và 26.4.
-  PacketEvents là dependency server, không shade một bản riêng vào plugin để tránh nhiều instance thư viện.
-- **Paper Anti-Xray** là lớp nền native cho quặng; không viết lại phần Paper đã cung cấp.
-- Visibility/ray-tracing engine riêng cho dữ liệu container, entity và công trình bị che; chỉ xử lý snapshot bất biến
-  ở worker thread, không truy cập Bukkit World từ luồng phụ.
-- Không sao chép source của plugin khác trước khi rà giấy phép và điều kiện phân phối. Tích hợp bên ngoài chỉ thực hiện
-  khi dependency, load order, API contract và fallback đã được kiểm tra.
-
-Những mục trên là kiến trúc mục tiêu, **chưa được tính là tính năng đã triển khai**.
-
+Gate xét theo "đã nộp báo cáo hợp lệ", **không** theo allowlist (mod lạ chỉ báo staff). Khi chỉ dùng ContainerGuard
+fallback, người PENDING không được fallback gửi lại block container thật. Trong world được Raytrace bảo vệ, AntiESP
+hoạt động theo tầm nhìn hợp lệ chứ không theo trạng thái xác minh: block/container mà client được phép nhìn thấy vẫn
+có thể đến client PENDING. Verification Gate chặn hành động tương tác; nó không phải một lớp xác thực packet riêng.
 
 ## AntiESP packet-level integration
 
@@ -124,7 +110,8 @@ startup self-check summary and performance settings on the actual server. In par
 ## Lệnh (`/legendary`, alias `/lg`, `/laddon`, `/modguard`) - quyền `legendary.addon.admin`
 
 `reload`, `info <người>` (hiện PENDING/VERIFIED), `allow <modid> <sha256|*>`, `disallow <modid> [sha256|*]`,
-`allowall <người>`, `list [modid]`, `guard-status`, `exportkey`. Lệnh dùng Brigadier (có gợi ý tab).
+`allowall <người>`, `list [modid]`, `guard-status`, `antiesp`, `packets <người chơi>`, `exportkey`.
+Lệnh dùng Brigadier (có gợi ý tab).
 Đổi `handshake.key-id` cần **khởi động lại**; `reload` chỉ cảnh báo.
 
 ## Quyền
@@ -151,8 +138,12 @@ plugin dừng.
   Đây là giới hạn bản chất. Gate chỉ buộc **có** một báo cáo hợp lệ, không chứng minh client trung thực.
 - Gate hiện không bao phủ mọi hành vi trong game; một số hành động (ví dụ tấn công thực thể, dùng phương tiện,
   một số sự kiện chất lỏng và lệnh) vẫn cần được rà soát/bổ sung.
-- ContainerGuard hiện dùng `Player#sendBlockChange` sau khi chunk thật đã được client nhận; **không được coi đây
-  là bảo vệ packet-level chống ESP**. Dữ liệu block entity/NBT trong chunk và các packet cập nhật khác chưa được lọc.
+- Trong world Raytrace bảo vệ, dữ liệu client được gửi theo visibility; vật thể thực sự nằm trong tầm nhìn hợp lệ
+  vẫn có thể được client đọc, kể cả người chơi đang PENDING. Không dùng Verification Gate làm lời hứa rằng PENDING
+  sẽ không nhận bất kỳ block/NBT nào.
+- ContainerGuard fallback (chỉ ở world không được Raytrace bảo vệ) vẫn dùng `Player#sendBlockChange` sau khi chunk
+  thật đã được client nhận; **không được coi đây là bảo vệ packet-level chống ESP**. PacketEvents monitor không lọc
+  packet. Muốn che packet-level phải cài Raytrace và bật đúng world trong config của Raytrace.
 - OP / người có quyền bypass nhìn thấy rương thật (ContainerGuard cũng bypass cho
   `legendary.addon.bypass.containerguard`).
 - **Folia chưa được xác nhận hỗ trợ**; phải hoàn tất sửa state theo region và chạy test Folia trước khi công bố.
