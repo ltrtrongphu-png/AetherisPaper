@@ -1,5 +1,14 @@
 # Changelog - LegendaryPlugin Add-on
 
+## Unreleased (AntiESP backend và packet diagnostics)
+- Sửa BlockGuardListener: break/place/explosion/piston chỉ cập nhật tracking ở MONITOR và bỏ qua event đã bị hủy; thêm unit test tái hiện lỗi tracked chest bị xóa sai.
+- Thêm adapter tùy chọn cho Raytrace public API (không copy/shade source): xác minh engine, kiểm tra world/block/entity visibility và reset sau teleport/world change.
+- Trong world Raytrace bảo vệ, ContainerGuard fallback không còn gửi block giả chồng lên packet output của engine; world khác vẫn dùng fallback cũ.
+- Thêm adapter PacketEvents 2.15.1+ ở read-only MONITOR để đếm nhóm packet outbound theo UUID (chunk, block update, block entity, entity spawn/state, sound/particle/event); không sửa/cancel packet.
+- Thêm lệnh /legendary antiesp và /legendary packets <player> cho staff; bộ đếm xóa khi player disconnect.
+- Khai báo Raytrace và PacketEvents là optional server dependencies/load-before; không đóng gói hai plugin GPL-3.0-only vào LegendaryPaper.
+- Chưa xong: own PacketEvents masking backend, AntiESP packet-level tests cho tất cả biến thể chunk/NBT/entity/effects và benchmark 100 players.
+
 ## Unreleased (mở rộng tương thích Paper 1.21.4+)
 - Hạ API baseline từ Paper 26.3 xuống **Paper 1.21.4**; `api-version: '1.21.4'` để server 1.21.4 không từ chối plugin.
 - Hạ bytecode mục tiêu xuống **Java 21**; tương thích runtime Java 25 trên Paper 26.1+.
