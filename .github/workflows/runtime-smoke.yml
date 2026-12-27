@@ -146,7 +146,147 @@ jobs:
           test "$(stat -c '%a' plugins/LegendaryPluginAddon/keys/server_1_private.key)" = '600'
           test -f plugins/LegendaryPluginAddon/config.yml.bak-v4
           grep -Eq '^config-version: 5$' plugins/LegendaryPluginAddon/config.yml
-          grep -Eq '^  update-interval-ticks: 30$' plugins/LegendaryPluginAddon/config.yml
+          grep -Eq '^    update-interval-ticks: 30
+          grep -Eq '^    max-checks-per-pass: 32
+
+          send_command 'legendary antiesp'
+          wait_for_log 'Entity Occlusion: enabled=true' 15
+          wait_for_log 'Interaction Guard: enabled=true' 15
+
+          send_command 'legendary guard-status'
+          wait_for_log 'ContainerGuard: visual-only fallback bật: false' 15
+
+          send_command 'legendary exportkey'
+          wait_for_log 'Dòng Trust Anchor' 15
+
+          send_command 'legendary reload'
+          wait_for_log 'Đã nạp lại config.yml và allowlist.yml' 30
+
+          # Negative-path test: malformed YAML must be rejected without replacing the active settings.
+          cp plugins/LegendaryPluginAddon/config.yml "$RUNNER_TEMP/config-good.yml"
+          printf 'broken: [unterminated\n' > plugins/LegendaryPluginAddon/config.yml
+          send_command 'legendary reload'
+          wait_for_log 'Reload thất bại - config.yml lỗi:' 20
+          cp "$RUNNER_TEMP/config-good.yml" plugins/LegendaryPluginAddon/config.yml
+          send_command 'legendary reload'
+          wait_for_log 'Đã nạp lại config.yml và allowlist.yml' 30
+
+          # Check that the plugin did not throw during enable or command handling.
+          if grep -E 'Error occurred while enabling LegendaryPlugin Add-on|Could not load.*LegendaryPluginAddon' "$LOG"; then
+            echo 'LegendaryPlugin Add-on emitted a Paper load/enable error.' >&2
+            exit 1
+          fi
+
+          printf 'stop\n' >&9
+          wait "$PAPER_PID"
+          trap - EXIT
+          echo 'Paper runtime smoke test passed.'
+
+      - name: Upload runtime logs and migrated config (no private keys)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LegendaryPaper-Paper-1.21.4-runtime-smoke
+          path: |
+            .runtime-paper/logs/paper.log
+            .runtime-paper/server/plugins/LegendaryPluginAddon/config.yml
+            .runtime-paper/server/plugins/LegendaryPluginAddon/config.yml.bak-v4
+          if-no-files-found: warn
+          retention-days: 14
+ plugins/LegendaryPluginAddon/config.yml
+          grep -Eq '^  max-checks-per-pass: 32$' plugins/LegendaryPluginAddon/config.yml
+
+          send_command 'legendary antiesp'
+          wait_for_log 'Entity Occlusion: enabled=true' 15
+          wait_for_log 'Interaction Guard: enabled=true' 15
+
+          send_command 'legendary guard-status'
+          wait_for_log 'ContainerGuard: visual-only fallback bật: false' 15
+
+          send_command 'legendary exportkey'
+          wait_for_log 'Dòng Trust Anchor' 15
+
+          send_command 'legendary reload'
+          wait_for_log 'Đã nạp lại config.yml và allowlist.yml' 30
+
+          # Negative-path test: malformed YAML must be rejected without replacing the active settings.
+          cp plugins/LegendaryPluginAddon/config.yml "$RUNNER_TEMP/config-good.yml"
+          printf 'broken: [unterminated\n' > plugins/LegendaryPluginAddon/config.yml
+          send_command 'legendary reload'
+          wait_for_log 'Reload thất bại - config.yml lỗi:' 20
+          cp "$RUNNER_TEMP/config-good.yml" plugins/LegendaryPluginAddon/config.yml
+          send_command 'legendary reload'
+          wait_for_log 'Đã nạp lại config.yml và allowlist.yml' 30
+
+          # Check that the plugin did not throw during enable or command handling.
+          if grep -E 'Error occurred while enabling LegendaryPlugin Add-on|Could not load.*LegendaryPluginAddon' "$LOG"; then
+            echo 'LegendaryPlugin Add-on emitted a Paper load/enable error.' >&2
+            exit 1
+          fi
+
+          printf 'stop\n' >&9
+          wait "$PAPER_PID"
+          trap - EXIT
+          echo 'Paper runtime smoke test passed.'
+
+      - name: Upload runtime logs and migrated config (no private keys)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LegendaryPaper-Paper-1.21.4-runtime-smoke
+          path: |
+            .runtime-paper/logs/paper.log
+            .runtime-paper/server/plugins/LegendaryPluginAddon/config.yml
+            .runtime-paper/server/plugins/LegendaryPluginAddon/config.yml.bak-v4
+          if-no-files-found: warn
+          retention-days: 14
+ plugins/LegendaryPluginAddon/config.yml
+
+          send_command 'legendary antiesp'
+          wait_for_log 'Entity Occlusion: enabled=true' 15
+          wait_for_log 'Interaction Guard: enabled=true' 15
+
+          send_command 'legendary guard-status'
+          wait_for_log 'ContainerGuard: visual-only fallback bật: false' 15
+
+          send_command 'legendary exportkey'
+          wait_for_log 'Dòng Trust Anchor' 15
+
+          send_command 'legendary reload'
+          wait_for_log 'Đã nạp lại config.yml và allowlist.yml' 30
+
+          # Negative-path test: malformed YAML must be rejected without replacing the active settings.
+          cp plugins/LegendaryPluginAddon/config.yml "$RUNNER_TEMP/config-good.yml"
+          printf 'broken: [unterminated\n' > plugins/LegendaryPluginAddon/config.yml
+          send_command 'legendary reload'
+          wait_for_log 'Reload thất bại - config.yml lỗi:' 20
+          cp "$RUNNER_TEMP/config-good.yml" plugins/LegendaryPluginAddon/config.yml
+          send_command 'legendary reload'
+          wait_for_log 'Đã nạp lại config.yml và allowlist.yml' 30
+
+          # Check that the plugin did not throw during enable or command handling.
+          if grep -E 'Error occurred while enabling LegendaryPlugin Add-on|Could not load.*LegendaryPluginAddon' "$LOG"; then
+            echo 'LegendaryPlugin Add-on emitted a Paper load/enable error.' >&2
+            exit 1
+          fi
+
+          printf 'stop\n' >&9
+          wait "$PAPER_PID"
+          trap - EXIT
+          echo 'Paper runtime smoke test passed.'
+
+      - name: Upload runtime logs and migrated config (no private keys)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LegendaryPaper-Paper-1.21.4-runtime-smoke
+          path: |
+            .runtime-paper/logs/paper.log
+            .runtime-paper/server/plugins/LegendaryPluginAddon/config.yml
+            .runtime-paper/server/plugins/LegendaryPluginAddon/config.yml.bak-v4
+          if-no-files-found: warn
+          retention-days: 14
+ plugins/LegendaryPluginAddon/config.yml
           grep -Eq '^  max-checks-per-pass: 32$' plugins/LegendaryPluginAddon/config.yml
 
           send_command 'legendary antiesp'
