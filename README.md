@@ -5,16 +5,17 @@ xác minh tương tác với thế giới (Verification Gate), và giấu rươn
 (ContainerGuard). Giao thức mạng: **v4** (không tương thích v3; mod và plugin phải cùng bản 4.0.0).
 
 ## Yêu cầu
-- Server **Paper 26.3** (không dùng NMS/reflection, chỉ API Paper), **Java 25**.
-- Build bằng Maven + JDK 25. Chỉ dùng API công khai.
+- Server **Paper 26.3** (không dùng NMS/reflection ở bản hiện tại), **Java 25**.
+- Build bằng Maven + JDK 25. API compile được ghim cố định tại `paper-api 26.3.build.278-stable`
+  để các lần build dùng cùng một API.
 
 ## Build và kiểm thử
     mvn -B clean verify
+
 `verify` chạy bộ test thuần JDK (mã hóa, giao thức, keystore, gate, vector chuẩn `protocol-vectors-v4.json`).
 File: `target/LegendaryPluginAddon-4.0.0.jar` -> thư mục `plugins/`.
-`paper-api` đang khai báo theo dải phiên bản `[26.3.build,)` trong `pom.xml`: nếu Maven không phân giải được,
-mở https://docs.papermc.io/paper/dev/getting-started/paper-plugins/ và `repo.papermc.io` để lấy số build 26.3
-mới nhất rồi ghim cứng vào `pom.xml`.
+GitHub Actions chạy build/test trên Java 25 khi push lên `main`, tạo pull request vào `main`, hoặc chạy thủ công
+từ tab Actions.
 
 ## Cài đặt
 1. Chạy server một lần: plugin tự sinh `plugins/LegendaryPluginAddon/keys/server_1_private.key` và
@@ -57,7 +58,7 @@ tiết lộ rương thật cho người chơi đang bị hạn chế.
 Challenge 159 byte ký Ed25519 (+ khóa X25519 tạm), báo cáo chia chunk AES-256-GCM với khóa HKDF-SHA256 và AAD
 ràng buộc phiên bản/keyId/challengeId/chỉ số. Giới hạn: tối đa 16 chunk, 393.216 byte mã hóa, giải nén <= 2 MiB
 và tỷ lệ 20:1, zlib không được thừa byte, <= 4096 mục, challenge tối đa 30 giây tuổi. Chỉ hủy bộ đếm giờ kick
-SAU KHI báo cáo giải mã + giải nén + phân tích thành công. Gói sai phiên bản được báo `VERSION_MISMATCH`.
+SAU KHI báo cáo giải mã + giải nén + phân tích thành công.
 
 ## Cấu hình
 `config.yml` có `config-version: 2`. Khi nâng cấp từ bản cũ, plugin sao lưu `config.yml.bak-v<N>`, bổ sung khóa
@@ -67,16 +68,16 @@ plugin dừng.
 ## Giới hạn cần biết
 - Client không được xác thực bằng mật mã: một chương trình tự viết vẫn nộp được báo cáo "sạch" đúng định dạng.
   Đây là giới hạn bản chất. Gate chỉ buộc **có** một báo cáo hợp lệ, không chứng minh client trung thực.
-- Gate hủy sự kiện ở mức `HIGHEST`; plugin khác chạy sau (`MONITOR` không hủy được) hoặc bật lại sự kiện đã hủy
-  bằng `ignoreCancelled=false` ở mức cao hơn có thể vô hiệu hóa nó. Gate không chặn lệnh và chat.
-- OP / người có quyền bypass nhìn thấy rương thật (ContainerGuard cũng bypass cho `...bypass.containerguard`).
+- Gate hiện không bao phủ mọi hành vi trong game; một số hành động (ví dụ tấn công thực thể, dùng phương tiện,
+  một số sự kiện chất lỏng và lệnh) vẫn cần được rà soát/bổ sung.
+- ContainerGuard hiện dùng `Player#sendBlockChange` sau khi chunk thật đã được client nhận; **không được coi đây
+  là bảo vệ packet-level chống ESP**. Dữ liệu block entity/NBT trong chunk và các packet cập nhật khác chưa được lọc.
+- OP / người có quyền bypass nhìn thấy rương thật (ContainerGuard cũng bypass cho
+  `legendary.addon.bypass.containerguard`).
 - **Folia chưa được bật** (`folia-supported` không có trong `paper-plugin.yml`); ContainerGuard chưa viết lại
-  theo region. Làm ở đợt sau theo yêu cầu.
+  theo region.
 - Quyền file khóa private (`600`) chỉ áp dụng trên hệ POSIX; trên Windows hãy tự giới hạn quyền thư mục `keys/`.
 
-## Chưa kiểm chứng (cần build thật để xác nhận)
-Phần logic thuần JDK đã được test (35 kiểm tra). Các lớp dùng API Paper chưa được biên dịch trong môi trường
-soạn thảo: `LifecycleEvents.COMMANDS` + `registrar().register(node, description, aliases)`,
-`Player#getScheduler().run`, `Bukkit.getAsyncScheduler().runNow`, `getComponentLogger`, API chú thích của
-`YamlConfiguration` (`setComments`/`getComments`/`setInlineComments`), `JavaPlugin#getTextResource`, và dải phiên
-bản `paper-api`. Nếu `mvn -B clean verify` báo lỗi, dán log để sửa.
+## Chưa kiểm chứng
+Build/test kết quả mới nhất được hiển thị trong tab Actions. Trước khi có workflow run thành công, chưa tuyên bố
+các lớp Paper API đã biên dịch hoặc plugin chạy ổn trên server thật.
