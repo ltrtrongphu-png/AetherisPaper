@@ -6,6 +6,7 @@ import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -205,8 +206,17 @@ public final class EntityOcclusionManager implements Listener {
         revealHiddenEntities(event.getPlayer());
     }
 
+    /**
+     * Player#hideEntity also removes a hidden player from the tab list on Paper.
+     * Keep player entities out of AntiESP rather than manipulating tab-list state separately.
+     */
+    static boolean shouldOccludeEntityType(EntityType type) {
+        return type != null && type != EntityType.PLAYER;
+    }
+
     private boolean isCandidate(Player viewer, Entity target) {
-        if (target == null || !target.isValid() || target.equals(viewer)
+        if (target == null || !shouldOccludeEntityType(target.getType())
+                || !target.isValid() || target.equals(viewer)
                 || target.getWorld() != viewer.getWorld()) {
             return false;
         }

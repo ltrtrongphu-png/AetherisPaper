@@ -132,7 +132,7 @@ Với world chưa tạo hết địa hình, có thể cân nhắc `feature-seeds
 
 ### Giới hạn bảo vệ hiện tại
 
-- Entity Occlusion chỉ lọc entity tracker, không sửa chunk packet hoặc block-entity NBT.
+- Entity Occlusion chỉ lọc entity tracker, không sửa chunk packet hoặc block-entity NBT. Player entity được loại khỏi AntiESP vì Paper hideEntity cũng gỡ Player khỏi tab list; do đó người chơi khác vẫn hiển thị trong tab list và không bị ẩn bởi AntiESP.
 - Interaction Guard ngăn tương tác từ góc nhìn không khớp với mắt nhân vật thật; nó không chứng minh người chơi không bật FreeCam.
 - Paper Anti-Xray xử lý block obfuscation theo cấu hình. Storage-ESP/PieRay dựa trên tile-entity data, âm thanh, particle hoặc debug telemetry chưa được bảo đảm triệt tiêu hoàn toàn bằng public Paper API.
 - `ContainerGuard` cũ dùng `Player#sendBlockChange` sau khi chunk đã gửi. Nó chỉ là visual disguise phụ, không phải packet-level AntiESP và mặc định đã tắt.
