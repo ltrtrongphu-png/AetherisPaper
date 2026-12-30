@@ -1,4 +1,19 @@
-# Changelog - LegendaryPlugin Add-on
+# Changelog - Aetheris Paper
+
+## [Unreleased] — Aetheris rebrand and reliability fixes
+
+- Rebranded the Paper plugin display name, command root and published artifact as Aetheris. `/legendary`, `/lg`, `/laddon` and `/modguard` remain command aliases; legacy `legendary.addon.*` permissions and all v4 wire identifiers are unchanged.
+- Added copy-forward migration from `plugins/LegendaryPluginAddon/` to `plugins/AetherisPaper/` without deleting the old folder or overwriting existing files in the new folder.
+- Added config-version 6 migration for exact, unmodified shipped brand strings only; customized messages remain unchanged.
+- Fixed Entity Occlusion candidate loss on teleport and seed currently nearby entities when starting/reloading for online players.
+- Added metrics for synchronous raycasts performed inside `PlayerTrackEntityEvent`; this path remains outside `max-checks-per-pass` and has not yet been benchmarked on a live 2-vCPU server.
+- Interaction Guard now checks reach only for direct `ENTITY_ATTACK`, not sweep/thorns; visibility rays ignore unrelated dropped items and experience orbs.
+- Connected Paper per-player chunk load/unload events to ContainerGuard's existing client-side disguise tracking.
+- Made allowlist reload snapshots revision-aware so a concurrent allow/disallow command wins over a stale file read.
+- Verification Gate now also cancels player attacks/projectile launches, inventory clicks/drags, buckets, mounts, fishing, shearing/leashing, bed entry, harvesting, consuming and hand swaps while PENDING.
+- Updated Paper runtime smoke fixtures to verify copy-forward migration, config-version 6, preserved custom values, and the legacy command alias.
+- No change to handshake v4, `protocol-vectors-v4.json`, Paper 1.21.4 minimum, Java 21 bytecode or permission nodes. Folia and packet/NBT filtering remain out of scope.
+- `hideEntity` was not changed: the Paper API documentation reviewed does not establish that it removes a player from the tab list (item h remains unconfirmed).
 
 ## [Unreleased]
 
@@ -43,11 +58,11 @@
 - Chưa làm theo quyết định: Folia (để sau).
 
 ## 3.0.0 (đổi tên + viết lại lớp giao thức theo RFC "Enterprise Security Edition")
-- Đổi tên ModGuard -> LegendaryPluginAddon (`com.legendary.addon`, `/legendary`, quyền `legendary.addon.*`).
+- Đổi tên ModGuard -> AetherisPaper (`com.legendary.addon`, `/aetheris`, quyền `legendary.addon.*`).
 - Giao thức v3: server có danh tính Ed25519 tự sinh/lưu; mỗi challenge ký bằng Ed25519, kèm khóa X25519 tạm thời.
 - Giải mã từng chunk AES-256-GCM (khóa HKDF-SHA256), ghép, giải nén có giới hạn chống zip bomb.
 - Bỏ mục `secret` trong `config.yml` và toàn bộ logic kiểm tra secret.
-- Thêm `/legendary exportkey`; thêm alias `lg`, `laddon`, `modguard`.
+- Thêm `/aetheris exportkey`; thêm alias `lg`, `laddon`, `modguard`.
 - Sửa lỗi bảo mật: bản nháp hủy bộ đếm giờ kick trước khi kiểm tra nội dung báo cáo. Nay chỉ hủy sau khi xác minh.
 - Sửa lỗi layering: plugin không còn import code của mod.
 - Giữ nguyên: ContainerGuard (kể cả piston/catch-up), allowlist, nhịp tim.

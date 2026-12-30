@@ -1,6 +1,6 @@
-# LegendaryPlugin Add-on (Paper 1.21.4+) v4.0.0
+# Aetheris Paper (Paper 1.21.4+) v4.0.0
 
-Plugin Paper xác thực client **LegendaryMod**, đối chiếu allowlist, cảnh báo staff, chặn người chơi chưa
+Plugin Paper xác thực client **Aetheris client mod**, đối chiếu allowlist, cảnh báo staff, chặn người chơi chưa
 xác minh tương tác với thế giới (Verification Gate), và bổ sung Entity Occlusion / Interaction Guard độc lập trên Paper API. ContainerGuard cũ chỉ còn là ngụy trang hiển thị phụ. Giao thức mạng: **v4** (không tương thích v3; mod và plugin phải cùng bản 4.0.0).
 
 ## Nền tảng và phiên bản hỗ trợ
@@ -19,7 +19,7 @@ POM biên dịch mặc định theo API tối thiểu `1.21.4-R0.1-SNAPSHOT`; CI
     mvn -B clean verify
 
 `verify` chạy bộ test thuần JDK (mã hóa, giao thức, keystore, gate, vector chuẩn `protocol-vectors-v4.json`).
-File: `target/LegendaryPluginAddon-4.0.0.jar` -> thư mục `plugins/`.
+File: `target/AetherisPaper-4.0.0.jar` -> thư mục `plugins/`.
 
 GitHub Actions kiểm tra ba đích:
 1. Paper 1.21.4 / JDK 21 — phiên bản tối thiểu.
@@ -32,7 +32,7 @@ Có thể override API dùng để biên dịch:
 
 ## Cài đặt
 
-1. Chạy server một lần: plugin tự sinh `plugins/LegendaryPluginAddon/keys/server_1_private.key` và
+1. Chạy server một lần: plugin tự sinh `plugins/AetherisPaper/keys/server_1_private.key` và
    `server_1_public.key` (số `1` = `handshake.key-id`). **Không bao giờ chia sẻ file private.**
    Nếu có khóa v3 cũ (`server_private.key`/`server_public.key`), plugin tự chuyển thành `server_1_*` và đổi
    tên bản cũ thành `*.v3.bak` (chỉ cho keyId 1).
@@ -57,28 +57,26 @@ Lỗi bất ngờ trong gate luôn **đóng** (hạn chế người chơi, khôn
       revert-on-heartbeat-failure: false
       message-cooldown-seconds: 3
 
-Gate xét theo "đã nộp báo cáo hợp lệ", **không** theo allowlist (mod lạ chỉ báo staff). Entity Occlusion và
-Interaction Guard là hai lớp riêng; chúng không lọc chunk hoặc block-entity NBT. Verification Gate chặn hành động
-tương tác, nhưng không phải packet firewall và không thể bảo đảm PENDING không nhận dữ liệu thế giới.
+Gate xét theo "đã nộp báo cáo hợp lệ", **không** theo allowlist (mod lạ chỉ báo staff). Khi PENDING, gate chặn sát thương do người chơi gây ra (đòn trực tiếp và projectile), khởi chạy projectile, bucket/fill/capture, mount, click/drag inventory, câu cá, shearing/leashing, vào giường, harvest, tiêu thụ vật phẩm và đổi tay, ngoài các tương tác khối/thực thể, mở kho, drop/pickup. Chat và lệnh server không bị chặn toàn cục. Đây không phải packet firewall và không thể bảo đảm PENDING không nhận dữ liệu thế giới.
 
 ## Standalone AntiESP (không phụ thuộc plugin khác)
 
 ### Tối ưu hiệu năng AntiESP
 
 - Entity Occlusion không gọi `getNearbyEntities()` quanh từng người chơi mỗi lượt. Danh sách mục tiêu được tạo từ `PlayerTrackEntityEvent` và dọn qua `PlayerUntrackEntityEvent`.
-- Mỗi người chơi rà soát tối đa `max-checks-per-pass` entity mỗi lượt; hàng đợi vòng tròn chia tải mà không tạo danh sách tạm theo toàn bộ entity xung quanh. ID stale cũng tiêu thụ ngân sách nên dọn hàng đợi luôn bị giới hạn.
+- Mỗi người chơi rà soát tối đa `max-checks-per-pass` entity mỗi lượt định kỳ; hàng đợi vòng tròn chia tải. Khi join/enable/reload, một lần catch-up nạp candidate đang có trong vùng nhìn; không truy vấn toàn vùng ở mỗi lượt scan. ID stale cũng tiêu thụ ngân sách.
 - Chu kỳ mặc định là 30 tick (1,5 giây), tác vụ được lệch pha theo UUID để tránh tất cả người chơi cùng raytrace trên một tick.
 - Trong mỗi lượt, vị trí người chơi và vector mắt được chụp một lần; phép tính khoảng cách dùng tọa độ trực tiếp thay vì cấp phát nhiều `Location` cho từng candidate.
 - Raycast thử tâm hitbox trước; chỉ khi bị che mới kiểm tra thêm bốn điểm. Đường ray xác nhận chunk đã tải trước, tránh ép server tải chunk ngoài tầm nhìn.
 - Interaction Guard cache kết quả cùng tick, tránh raycast lặp giữa BlockDamage/BlockBreak/Interact cho cùng một mục tiêu.
-- `/legendary antiesp` hiển thị số candidate, checks, thời gian scan trung bình/tối đa và lượng raycast Interaction Guard.
+- `/aetheris antiesp` hiển thị số candidate, checks, thời gian scan trung bình/tối đa, lượng raycast phát sinh từ `PlayerTrackEntityEvent` và thời gian xử lý trung bình/tối đa của event này. Raycast đầu tiên trong event là đồng bộ và không thuộc `max-checks-per-pass`; mới được đo, chưa có benchmark trên server thật.
 
-Cấu hình mặc định được cân bằng cho máy chủ khoảng **2 vCPU / 16 GB RAM / 30 GB disk**: `max-distance: 64`, `update-interval-ticks: 30`, `max-checks-per-pass: 32`. Mỗi người chơi được xử lý tối đa 32 ID candidate trong mỗi lượt 1,5 giây; số raycast thực tế phụ thuộc số entity đang được track và line-of-sight.
+Cấu hình mặc định được cân bằng cho máy chủ khoảng **2 vCPU / 16 GB RAM / 30 GB disk**: `max-distance: 64`, `update-interval-ticks: 30`, `max-checks-per-pass: 32`. Mỗi người chơi được xử lý tối đa 32 ID candidate trong mỗi lượt 1,5 giây đối với hàng đợi định kỳ. Raycast ngay trong `PlayerTrackEntityEvent` phát sinh ngoài ngân sách này; số liệu mới chỉ là instrumentation, chưa đủ để khẳng định tải thực tế trên server 2 vCPU.
 
 Với CPU thường xuyên chạm 200%, có thể giảm `max-checks-per-pass` xuống 24 hoặc tăng chu kỳ lên 40 tick. Đổi lại, entity vừa bị che khuất có thể mất thêm thời gian mới được ẩn. Không có cấu hình nào đảm bảo 0% CPU overhead.
 
 
-LegendaryPaper không khai báo hoặc yêu cầu Raytrace, PacketEvents hay ProtocolLib. Lớp AntiESP hiện dùng trực tiếp Paper API:
+AetherisPaper không khai báo hoặc yêu cầu Raytrace, PacketEvents hay ProtocolLib. Lớp AntiESP hiện dùng trực tiếp Paper API:
 
 - **Entity Occlusion:** hủy `PlayerTrackEntityEvent` khi entity bị vật cản che khuất, ngăn lần bắt đầu track đó gửi entity tới người chơi. Với entity đã từng được hiển thị, plugin rà soát line-of-sight theo chu kỳ và ẩn/hiện lại bằng API `Player#hideEntity` / `showEntity`.
 - **Interaction Guard:** raytrace từ mắt nhân vật thật tới block/entity được tương tác hoặc tấn công; đồng thời tôn trọng các thuộc tính reach `BLOCK_INTERACTION_RANGE` / `ENTITY_INTERACTION_RANGE` của Paper. Lớp này ngăn tương tác xuyên tường hoặc tương tác từ camera FreeCam khi nhân vật thật vẫn đứng sau vật cản.
@@ -142,7 +140,7 @@ Với world chưa tạo hết địa hình, có thể cân nhắc `feature-seeds
 - Rà soát entity có độ trễ theo `update-interval-ticks`; giảm interval giúp pop-in ít hơn nhưng tăng CPU. Cần kiểm thử trên server thực trước khi bật cho toàn bộ người chơi.
 - CI chỉ kiểm chứng compile/unit tests; không thay thế kiểm thử FreeCam/ESP thực tế, packet capture, benchmark người chơi đông hoặc kiểm tra chunk desync.
 
-## Lệnh (`/legendary`, alias `/lg`, `/laddon`, `/modguard`) - quyền `legendary.addon.admin`
+## Lệnh (`/aetheris`; alias tương thích `/legendary`, `/lg`, `/laddon`, `/modguard`) - quyền `legendary.addon.admin`
 
 `reload`, `info <người>` (hiện PENDING/VERIFIED), `allow <modid> <sha256|*>`, `disallow <modid> [sha256|*]`,
 `allowall <người>`, `list [modid]`, `guard-status`, `antiesp`, `exportkey`.
@@ -154,6 +152,10 @@ Lệnh dùng Brigadier (có gợi ý tab).
 `legendary.addon.admin`, `legendary.addon.notify` (mặc định OP), `legendary.addon.bypass.handshake`
 (không ai; cho người chơi Bedrock/Geyser), `legendary.addon.bypass.containerguard` (mặc định OP), `legendary.addon.bypass.antiesp` (mặc định OP).
 
+## Đổi thương hiệu và tương thích cũ
+
+Tên hiển thị và lệnh chính đã chuyển sang Aetheris. Để không bắt admin cấu hình lại quyền, permission node `legendary.addon.*` được giữ nguyên; `/legendary`, `/lg`, `/laddon`, `/modguard` là alias tương thích. Mod ID `legendarymod`, channel `legendary:challenge` / `legendary:report`, tên file trust-anchor cũ và chuỗi miền ký của handshake là thành phần wire v4, tuyệt đối không đổi trong đợt rebrand này.
+
 ## Giao thức v4
 
 Challenge 159 byte ký Ed25519 (+ khóa X25519 tạm), báo cáo chia chunk AES-256-GCM với khóa HKDF-SHA256 và AAD
@@ -163,8 +165,8 @@ SAU KHI báo cáo giải mã + giải nén + phân tích thành công.
 
 ## Cấu hình
 
-`config.yml` có `config-version: 5`. Khi nâng cấp từ bản cũ, plugin sao lưu `config.yml.bak-v<N>`, bổ sung khóa
-còn thiếu (kèm chú thích), thay thông điệp kick mặc định cũ nhắc "Fabric 1.20.4" và chỉ điều chỉnh hai giá trị AntiESP
+`config.yml` có `config-version: 6`. Khi nâng cấp từ bản cũ, plugin sao lưu `config.yml.bak-v<N>`, bổ sung khóa
+còn thiếu (kèm chú thích), đổi các thông điệp mặc định chưa tùy chỉnh sang thương hiệu Aetheris, thay chuỗi kick v3 cũ nhắc "Fabric 1.20.4" và chỉ điều chỉnh hai giá trị AntiESP
 nếu chúng vẫn đúng bằng mặc định cũ của v4 (20 tick / 48 checks). Các giá trị người dùng đã tùy chỉnh khác được giữ nguyên.
 Ghi file lỗi thì không làm plugin dừng.
 
@@ -172,8 +174,7 @@ Ghi file lỗi thì không làm plugin dừng.
 
 - Client không được xác thực bằng mật mã: một chương trình tự viết vẫn nộp được báo cáo "sạch" đúng định dạng.
   Đây là giới hạn bản chất. Gate chỉ buộc **có** một báo cáo hợp lệ, không chứng minh client trung thực.
-- Gate hiện không bao phủ mọi hành vi trong game; một số hành động (ví dụ tấn công thực thể, dùng phương tiện,
-  một số sự kiện chất lỏng và lệnh) vẫn cần được rà soát/bổ sung.
+- Gate không khóa lệnh/chat toàn cục. Hành động mà API không cung cấp event cancellable phù hợp, hoặc bị plugin khác tự bật lại, vẫn cần kiểm thử riêng.
 - Entity Occlusion chỉ lọc entity tracker; nó không sửa chunk packet hoặc block-entity NBT và không thu hồi tọa độ đã từng được gửi khi entity còn nhìn thấy.
 - ContainerGuard cũ dùng `Player#sendBlockChange` sau khi chunk đã gửi; đó chỉ là visual disguise phụ, mặc định tắt và không phải packet-level AntiESP.
 - OP / người có quyền bypass nhìn thấy rương thật (ContainerGuard cũng bypass cho
