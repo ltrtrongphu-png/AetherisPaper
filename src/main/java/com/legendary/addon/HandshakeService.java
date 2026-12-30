@@ -56,6 +56,7 @@ public final class HandshakeService {
     /** Trạng thái của MỘT người chơi, tồn tại suốt kết nối, xuyên suốt nhiều vòng. */
     private static final class Session {
         boolean verifiedOnce;
+        boolean bypassActive;
         FailureReason lastNotifiedInvalidReason;
         int invalidNotificationCount;
         boolean missingNotified;
@@ -66,11 +67,13 @@ public final class HandshakeService {
         ScheduledTask joinTimeoutTask;
         ScheduledTask heartbeatTask;
         ScheduledTask heartbeatTimeoutTask;
+        ScheduledTask bypassMonitorTask;
 
         void cancelAll() {
             if (joinTimeoutTask != null) joinTimeoutTask.cancel();
             if (heartbeatTask != null) heartbeatTask.cancel();
             if (heartbeatTimeoutTask != null) heartbeatTimeoutTask.cancel();
+            if (bypassMonitorTask != null) bypassMonitorTask.cancel();
         }
     }
 
@@ -109,18 +112,72 @@ public final class HandshakeService {
         }
         UUID id = player.getUniqueId();
         registry.markPending(id);
-        if (player.hasPermission(LegendaryAddonPlugin.PERM_BYPASS)) {
-            return;
-        }
         Session fresh = new Session();
+        fresh.bypassActive = player.hasPermission(LegendaryAddonPlugin.PERM_BYPASS);
         Session previous = sessions.put(id, fresh);
         if (previous != null) {
             previous.cancelAll();
         }
+
+        // Keep a session even for bypassed players: permissions can be revoked while they remain online.
+        if (!fresh.bypassActive) {
+            scheduleJoinTimeout(player, id, fresh);
+        }
+        fresh.bypassMonitorTask = player.getScheduler().runAtFixedRate(
+                plugin, task -> reconcileBypass(id), null, 20L, 20L);
+        if (fresh.bypassMonitorTask == null) {
+            plugin.getComponentLogger().warn("Không thể lập lịch theo dõi quyền bypass của {}; nếu quyền đổi, yêu cầu người chơi vào lại.",
+                    player.getName());
+        }
+    }
+
+    private void scheduleJoinTimeout(Player player, UUID id, Session session) {
+        if (session.joinTimeoutTask != null) {
+            session.joinTimeoutTask.cancel();
+        }
         long delayTicks = Math.max(1L, plugin.settings().timeoutSeconds() * 20L);
-        fresh.joinTimeoutTask = player.getScheduler().runDelayed(plugin, task -> onJoinTimeout(id), null, delayTicks);
-        if (fresh.joinTimeoutTask == null) {
-            sessions.remove(id);
+        session.joinTimeoutTask = player.getScheduler().runDelayed(
+                plugin, task -> onJoinTimeout(id), null, delayTicks);
+    }
+
+    /** Runs on the player's scheduler and makes bypass grant/revocation effective without reconnecting. */
+    private void reconcileBypass(UUID id) {
+        Session session = sessions.get(id);
+        Player player = Bukkit.getPlayer(id);
+        if (session == null || player == null || !player.isOnline()) {
+            return;
+        }
+        boolean bypassNow = player.hasPermission(LegendaryAddonPlugin.PERM_BYPASS);
+        if (bypassNow == session.bypassActive) {
+            return;
+        }
+        session.bypassActive = bypassNow;
+        if (bypassNow) {
+            cancelTask(session.joinTimeoutTask);
+            session.joinTimeoutTask = null;
+            cancelTask(session.heartbeatTask);
+            session.heartbeatTask = null;
+            cancelTask(session.heartbeatTimeoutTask);
+            session.heartbeatTimeoutTask = null;
+            session.round = null; // discard any decode that completes after bypass is granted
+            return;
+        }
+
+        if (!session.verifiedOnce) {
+            registry.markPending(id);
+            scheduleJoinTimeout(player, id, session);
+            if (player.getListeningPluginChannels().contains(HandshakeCodec.CHALLENGE_CHANNEL)) {
+                sendChallenge(player, session);
+            }
+        } else {
+            // Previously verified players retain VERIFIED state; resume periodic verification.
+            scheduleHeartbeat(player, session);
+        }
+    }
+
+    private static void cancelTask(ScheduledTask task) {
+        if (task != null) {
+            task.cancel();
         }
     }
 
@@ -133,7 +190,7 @@ public final class HandshakeService {
             start(player);
             session = sessions.get(player.getUniqueId());
         }
-        if (session == null || session.verifiedOnce || session.round != null) {
+        if (session == null || session.verifiedOnce || session.round != null || session.bypassActive) {
             return;
         }
         sendChallenge(player, session);
@@ -274,7 +331,8 @@ public final class HandshakeService {
     private void onHeartbeatTick(UUID id) {
         Session session = sessions.get(id);
         Player player = Bukkit.getPlayer(id);
-        if (session == null || player == null || !player.isOnline()) {
+        if (session == null || player == null || !player.isOnline() || session.bypassActive
+                || player.hasPermission(LegendaryAddonPlugin.PERM_BYPASS)) {
             return;
         }
         challengeWithTimeout(player, session);
@@ -296,7 +354,7 @@ public final class HandshakeService {
 
     private void onHeartbeatTimeout(UUID id, Round expectedRound) {
         Session session = sessions.get(id);
-        if (session == null || session.round != expectedRound || expectedRound.finished) {
+        if (session == null || session.bypassActive || session.round != expectedRound || expectedRound.finished) {
             return;
         }
         Player player = Bukkit.getPlayer(id);
@@ -337,7 +395,7 @@ public final class HandshakeService {
 
     private void onJoinTimeout(UUID id) {
         Session session = sessions.get(id);
-        if (session == null || session.verifiedOnce) {
+        if (session == null || session.verifiedOnce || session.bypassActive) {
             return;
         }
         Player player = Bukkit.getPlayer(id);
@@ -346,7 +404,7 @@ public final class HandshakeService {
             return;
         }
         if (player.hasPermission(LegendaryAddonPlugin.PERM_BYPASS)) {
-            sessions.remove(id);
+            session.bypassActive = true;
             return;
         }
         Settings settings = plugin.settings();
