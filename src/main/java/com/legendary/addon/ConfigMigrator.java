@@ -24,7 +24,7 @@ import java.util.List;
  */
 final class ConfigMigrator {
 
-    static final int CURRENT_VERSION = 5;
+    static final int CURRENT_VERSION = 6;
 
     /** Giá trị mặc định cũ (v3.0.0) chứa tên phiên bản Minecraft ghi cứng. Chỉ thay nếu người dùng chưa sửa. */
     static final String OLD_KICK_MISSING_DEFAULT =
@@ -60,6 +60,7 @@ final class ConfigMigrator {
         }
 
         List<String> added = new ArrayList<>();
+        migrateLegacyBrandText(user, defaults, added);
         if (version < 5) {
             tuneLegacyAntiEspDefaults(user, defaults, added);
         }
@@ -72,10 +73,7 @@ final class ConfigMigrator {
             user.setInlineComments(key, defaults.getInlineComments(key));
             added.add(key);
         }
-        if (OLD_KICK_MISSING_DEFAULT.equals(user.getString("messages.kick-missing-mod"))) {
-            user.set("messages.kick-missing-mod", defaults.getString("messages.kick-missing-mod"));
-            added.add("messages.kick-missing-mod (thay mặc định cũ)");
-        }
+");
         user.set("config-version", CURRENT_VERSION);
 
         Path backup = uniqueBackup(file.toPath(), version);
@@ -93,6 +91,35 @@ final class ConfigMigrator {
                     "Không ghi được config.yml đã nâng cấp (" + ex.getMessage() + "). Plugin vẫn chạy với giá trị mặc định cho khóa còn thiếu.");
         }
         return new Result(true, version, backup, List.copyOf(added), null);
+    }
+
+    /**
+     * Rebrand only the exact defaults shipped by the previous release. Any customized text is retained.
+     */
+    static void migrateLegacyBrandText(YamlConfiguration user, YamlConfiguration defaults, List<String> added) {
+        migrateLegacyValue(user, defaults, added, "messages.prefix",
+                "<gradient:#ffaa00:#ff5500><bold>[Legendary Add-on]</bold></gradient> ");
+        migrateLegacyValue(user, defaults, added, "messages.kick-missing-mod",
+                "<red>Server yêu cầu bạn cài mod <yellow>LegendaryMod</yellow> để vào chơi.<newline><gray>Hãy liên hệ staff để lấy file mod.</gray>");
+        migrateLegacyValue(user, defaults, added, "messages.kick-invalid-mod",
+                "<red>Mod <yellow>LegendaryMod</yellow> của bạn không hợp lệ hoặc đã cũ.<newline><gray>Hãy cài lại phiên bản mới nhất do staff cung cấp.</gray>");
+        migrateLegacyValue(user, defaults, added, "messages.verification-pending",
+                "<yellow>Bạn chưa được xác minh mod <white>LegendaryMod</white>, nên chưa thể tương tác. Hãy chờ vài giây hoặc cài lại mod.</yellow>");
+        if (OLD_KICK_MISSING_DEFAULT.equals(user.getString("messages.kick-missing-mod"))) {
+            user.set("messages.kick-missing-mod", defaults.getString("messages.kick-missing-mod"));
+            added.add("messages.kick-missing-mod (thay mặc định Fabric 1.20.4 cũ)");
+        }
+    }
+
+    private static void migrateLegacyValue(YamlConfiguration user, YamlConfiguration defaults,
+                                           List<String> added, String key, String previousDefault) {
+        if (!previousDefault.equals(user.getString(key))) {
+            return;
+        }
+        user.set(key, defaults.getString(key));
+        user.setComments(key, defaults.getComments(key));
+        user.setInlineComments(key, defaults.getInlineComments(key));
+        added.add(key + " (rebranded)");
     }
 
     /**
