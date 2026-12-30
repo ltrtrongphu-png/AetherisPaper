@@ -1,16 +1,32 @@
 package com.legendary.addon;
 
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
 import org.bukkit.event.Cancellable;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityMountEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.entity.ProjectileLaunchEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.event.player.PlayerBedEnterEvent;
+import org.bukkit.event.player.PlayerBucketEmptyEvent;
+import org.bukkit.event.player.PlayerBucketEntityEvent;
+import org.bukkit.event.player.PlayerBucketFillEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerFishEvent;
+import org.bukkit.event.player.PlayerHarvestBlockEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerItemConsumeEvent;
+import org.bukkit.event.player.PlayerLeashEntityEvent;
+import org.bukkit.event.player.PlayerShearEntityEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
@@ -75,6 +91,100 @@ public final class VerificationGateListener implements Listener {
         if (event.getPlayer() instanceof Player player) {
             block(player, event, true);
         }
+    }
+
+    /** Inventory clicks include shift-click, number-key swaps and slot actions in an already-open GUI. */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onInventoryClick(InventoryClickEvent event) {
+        if (event.getWhoClicked() instanceof Player player) {
+            block(player, event, true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onInventoryDrag(InventoryDragEvent event) {
+        if (event.getWhoClicked() instanceof Player player) {
+            block(player, event, true);
+        }
+    }
+
+    /** Direct melee, sweep and projectile damage are all blocked while the attacker is PENDING. */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onEntityDamage(EntityDamageByEntityEvent event) {
+        Player attacker = null;
+        if (event.getDamager() instanceof Player player) {
+            attacker = player;
+        } else if (event.getDamager() instanceof Projectile projectile
+                && projectile.getShooter() instanceof Player player) {
+            attacker = player;
+        }
+        if (attacker != null) {
+            block(attacker, event, true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onProjectileLaunch(ProjectileLaunchEvent event) {
+        if (event.getEntity().getShooter() instanceof Player player) {
+            block(player, event, true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onMount(EntityMountEvent event) {
+        if (event.getEntity() instanceof Player player) {
+            block(player, event, true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onBucketEmpty(PlayerBucketEmptyEvent event) {
+        block(event.getPlayer(), event, true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onBucketFill(PlayerBucketFillEvent event) {
+        block(event.getPlayer(), event, true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onBucketEntity(PlayerBucketEntityEvent event) {
+        block(event.getPlayer(), event, true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onFish(PlayerFishEvent event) {
+        block(event.getPlayer(), event, true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onShearEntity(PlayerShearEntityEvent event) {
+        block(event.getPlayer(), event, true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onLeashEntity(PlayerLeashEntityEvent event) {
+        block(event.getPlayer(), event, true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onBedEnter(PlayerBedEnterEvent event) {
+        block(event.getPlayer(), event, true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onHarvestBlock(PlayerHarvestBlockEvent event) {
+        block(event.getPlayer(), event, true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onItemConsume(PlayerItemConsumeEvent event) {
+        block(event.getPlayer(), event, true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onSwapHands(PlayerSwapHandItemsEvent event) {
+        block(event.getPlayer(), event, true);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
