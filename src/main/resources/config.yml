@@ -49,9 +49,9 @@ anti-esp:
     enabled: true
     # Khoảng cách tối đa rà soát entity bị vật cản che khuất (8 - 128 block).
     max-distance: 64
-    # Hồ sơ cân bằng cho server 2 vCPU: 30 tick (1,5 giây). Tăng lên 40 nếu CPU thường xuyên quá tải.
+    # Giá trị khởi điểm 30 tick (1,5 giây); chưa benchmark thực tế trên máy chủ 2 vCPU.
     update-interval-ticks: 30
-    # Ngân sách mỗi người chơi mỗi lượt; cả ID stale trong hàng đợi cũng tính vào giới hạn này.
+    # Ngân sách định kỳ mỗi người chơi; ID stale cũng tiêu thụ budget. Raycast trong PlayerTrackEntityEvent nằm ngoài budget.
     max-checks-per-pass: 32
   interaction-guard:
     enabled: true

@@ -71,9 +71,9 @@ Gate xét theo "đã nộp báo cáo hợp lệ", **không** theo allowlist (mod
 - Interaction Guard cache kết quả cùng tick, tránh raycast lặp giữa BlockDamage/BlockBreak/Interact cho cùng một mục tiêu.
 - `/aetheris antiesp` hiển thị số candidate, checks, thời gian scan trung bình/tối đa, lượng raycast phát sinh từ `PlayerTrackEntityEvent` và thời gian xử lý trung bình/tối đa của event này. Raycast đầu tiên trong event là đồng bộ và không thuộc `max-checks-per-pass`; mới được đo, chưa có benchmark trên server thật.
 
-Cấu hình mặc định được cân bằng cho máy chủ khoảng **2 vCPU / 16 GB RAM / 30 GB disk**: `max-distance: 64`, `update-interval-ticks: 30`, `max-checks-per-pass: 32`. Mỗi người chơi được xử lý tối đa 32 ID candidate trong mỗi lượt 1,5 giây đối với hàng đợi định kỳ. Raycast ngay trong `PlayerTrackEntityEvent` phát sinh ngoài ngân sách này; số liệu mới chỉ là instrumentation, chưa đủ để khẳng định tải thực tế trên server 2 vCPU.
+Cấu hình hiện tại dùng các giá trị khởi điểm `max-distance: 64`, `update-interval-ticks: 30`, `max-checks-per-pass: 32`. Đây **chưa phải kết quả benchmark** trên server thật 2 vCPU; không tuyên bố các giá trị này là tối ưu. Mỗi người chơi được xử lý tối đa 32 ID candidate trong mỗi lượt định kỳ 1,5 giây. Raycast phát sinh ngay trong `PlayerTrackEntityEvent` vẫn chạy đồng bộ ngoài ngân sách này.
 
-Với CPU thường xuyên chạm 200%, có thể giảm `max-checks-per-pass` xuống 24 hoặc tăng chu kỳ lên 40 tick. Đổi lại, entity vừa bị che khuất có thể mất thêm thời gian mới được ẩn. Không có cấu hình nào đảm bảo 0% CPU overhead.
+Lệnh `/aetheris antiesp` hiển thị số candidate/check, thời gian scan định kỳ và số lượt/thời gian raycast đồng bộ từ `PlayerTrackEntityEvent`. Muốn tinh chỉnh CPU, hãy đo cùng một workload trên server thử nghiệm trước và sau khi chỉ thay đổi một tham số; theo dõi cả thời gian event lẫn độ trễ ẩn entity. Không nên áp dụng một giá trị “tối ưu” khi chưa có số đo tương ứng.
 
 
 AetherisPaper không khai báo hoặc yêu cầu Raytrace, PacketEvents hay ProtocolLib. Lớp AntiESP hiện dùng trực tiếp Paper API:
@@ -132,7 +132,7 @@ Với world chưa tạo hết địa hình, có thể cân nhắc `feature-seeds
 
 ### Giới hạn bảo vệ hiện tại
 
-- Entity Occlusion chỉ lọc entity tracker, không sửa chunk packet hoặc block-entity NBT. Player entity được loại khỏi AntiESP vì Paper hideEntity cũng gỡ Player khỏi tab list; do đó người chơi khác vẫn hiển thị trong tab list và không bị ẩn bởi AntiESP.
+- Entity Occlusion chỉ lọc entity tracker, không sửa chunk packet hoặc block-entity NBT. Player entity được loại khỏi AntiESP vì Paper hideEntity cũng gỡ Player khỏi tab list; do đó người chơi khác vẫn hiển thị trong tab list và không bị ẩn bởi AntiESP. Việc này có nghĩa AntiESP hiện không che Player entity.
 - Interaction Guard ngăn tương tác từ góc nhìn không khớp với mắt nhân vật thật; nó không chứng minh người chơi không bật FreeCam.
 - Paper Anti-Xray xử lý block obfuscation theo cấu hình. Storage-ESP/PieRay dựa trên tile-entity data, âm thanh, particle hoặc debug telemetry chưa được bảo đảm triệt tiêu hoàn toàn bằng public Paper API.
 - `ContainerGuard` cũ dùng `Player#sendBlockChange` sau khi chunk đã gửi. Nó chỉ là visual disguise phụ, không phải packet-level AntiESP và mặc định đã tắt.

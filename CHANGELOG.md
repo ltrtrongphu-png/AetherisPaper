@@ -13,7 +13,7 @@
 - Verification Gate now also cancels player attacks/projectile launches, inventory clicks/drags, buckets, mounts, fishing, shearing/leashing, bed entry, harvesting, consuming and hand swaps while PENDING.
 - Updated Paper runtime smoke fixtures to verify copy-forward migration, config-version 6, preserved custom values, and the legacy command alias.
 - No change to handshake v4, `protocol-vectors-v4.json`, Paper 1.21.4 minimum, Java 21 bytecode or permission nodes. Folia and packet/NBT filtering remain out of scope.
-- `hideEntity` was not changed: the Paper API documentation reviewed does not establish that it removes a player from the tab list (item h remains unconfirmed).
+- Confirmed that hiding a Player through Paper hideEntity also removes that player from the viewer's tab list; AntiESP now excludes Player entities and keeps them listed. Non-player entity occlusion remains enabled.
 
 ## [Unreleased]
 
@@ -24,7 +24,7 @@
 - Reworked Entity Occlusion into event-fed candidates with a bounded round-robin queue and staggered player schedulers.
 - Reduced raycast allocations, guarded unloaded chunks and cached duplicate same-tick Interaction Guard decisions.
 - Fixed stale queue cleanup so every dequeued candidate, including stale IDs, consumes the per-player pass budget.
-- Tuned the default AntiESP scan budget for a 2-vCPU host (30 ticks / 32 candidates per viewer pass) and migrated only unchanged v4 defaults.
+- Kept 30 ticks / 32 candidates as provisional starting defaults; no live 2-vCPU benchmark has been run, and no performance optimum is claimed.
 - Reused per-scan player coordinates/eye snapshots to avoid repeated Location allocations.
 - Coalesced asynchronous flagged-mod log writes so simultaneous alerts share one file-writer task.
 - Bumped config migration to version 5 and added regression coverage for the new defaults and preserved custom values.
