@@ -44,6 +44,8 @@ public final class AllowlistManager {
     private final AtomicReference<String> pendingContent = new AtomicReference<>();
     /** Gộp nhiều thay đổi allowlist vào tối đa một tác vụ ghi bất đồng bộ. */
     private final AtomicBoolean writeScheduled = new AtomicBoolean();
+    /** Incremented under this manager's monitor whenever a command publishes a new snapshot. */
+    private long mutationRevision;
     private volatile Map<String, Set<String>> allowed = Map.of();
 
     public AllowlistManager(LegendaryAddonPlugin plugin) {
@@ -64,39 +66,66 @@ public final class AllowlistManager {
         }
     }
 
-    /** Đọc lại file ở luồng async rồi gọi callback ở main thread. Nếu lỗi, allowlist cũ được giữ nguyên. */
+    /** Đọc lại file ở luồng async rồi gọi callback ở main thread. Một thay đổi lệnh mới luôn thắng reload cũ. */
     public void reloadAsync(Consumer<Boolean> callback) {
         if (!plugin.isEnabled()) {
             return;
         }
         Bukkit.getAsyncScheduler().runNow(plugin, task -> {
             Map<String, Set<String>> loaded = null;
+            long loadedRevision = -1L;
             try {
-                synchronized (writeLock) {
-                    if (!Files.exists(file)) {
-                        plugin.saveResource("allowlist.yml", false);
+                synchronized (this) {
+                    synchronized (writeLock) {
+                        if (!Files.exists(file)) {
+                            plugin.saveResource("allowlist.yml", false);
+                        }
+                        // A command may have published new data which is waiting for the async writer.
+                        // Prefer that latest immutable snapshot over the older on-disk file.
+                        String pending = pendingContent.get();
+                        loaded = pending == null ? readFile() : readContent(pending);
+                        loadedRevision = mutationRevision;
                     }
-                    loaded = readFile();
                 }
             } catch (IOException | InvalidConfigurationException ex) {
                 plugin.getComponentLogger().error("Reload allowlist.yml thất bại, giữ nguyên danh sách cũ.", ex);
             }
             final Map<String, Set<String>> result = loaded;
+            final long resultRevision = loadedRevision;
             if (!plugin.isEnabled()) {
                 return; // plugin đã tắt trong lúc đọc file
             }
             Bukkit.getGlobalRegionScheduler().run(plugin, sync -> {
                 if (result != null) {
-                    allowed = result;
+                    synchronized (AllowlistManager.this) {
+                        // A later allow/disallow command must not be overwritten by this async read.
+                        if (isSnapshotCurrent(resultRevision, mutationRevision)) {
+                            allowed = result;
+                        }
+                    }
                 }
                 callback.accept(result != null);
             });
         });
     }
 
+    static boolean isSnapshotCurrent(long loadedRevision, long currentRevision) {
+        return loadedRevision == currentRevision;
+    }
+
     private Map<String, Set<String>> readFile() throws IOException, InvalidConfigurationException {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.load(file.toFile());
+        return decodeAllowlist(yaml);
+    }
+
+    private Map<String, Set<String>> readContent(String content) throws InvalidConfigurationException {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.loadFromString(content);
+        return decodeAllowlist(yaml);
+    }
+
+    private Map<String, Set<String>> decodeAllowlist(YamlConfiguration yaml) {
         ConfigurationSection section = yaml.getConfigurationSection("mods");
         Map<String, Set<String>> result = new HashMap<>();
         if (section == null) {
@@ -207,6 +236,7 @@ public final class AllowlistManager {
     }
 
     private void publish(Map<String, Set<String>> next) {
+        mutationRevision++;
         Map<String, Set<String>> frozen = new HashMap<>();
         for (Map.Entry<String, Set<String>> entry : next.entrySet()) {
             frozen.put(entry.getKey(), Set.copyOf(entry.getValue()));
