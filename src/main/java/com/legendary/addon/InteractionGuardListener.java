@@ -101,7 +101,7 @@ public final class InteractionGuardListener implements Listener {
     public void onEntityDamage(EntityDamageByEntityEvent event) {
         // Reach checks apply only to a direct player melee hit. Sweep attacks and thorns are
         // secondary damage sources and do not represent the player aiming at this target.
-        if (enabled && event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK
+        if (enabled && shouldCheckEntityReach(event.getCause())
                 && event.getDamager() instanceof Player player
                 && !canReachEntity(player, event.getEntity())) {
             cancel(event);
@@ -111,6 +111,10 @@ public final class InteractionGuardListener implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         lastProbeByPlayer.remove(event.getPlayer().getUniqueId());
+    }
+
+    static boolean shouldCheckEntityReach(EntityDamageEvent.DamageCause cause) {
+        return cause == EntityDamageEvent.DamageCause.ENTITY_ATTACK;
     }
 
     private boolean canReachBlock(Player player, Block block) {

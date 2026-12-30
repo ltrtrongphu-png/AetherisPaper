@@ -55,8 +55,10 @@ final class VisibilityRaycast {
 
         RayTraceResult entityHit = world.rayTraceEntities(
                 eye, eye.getDirection(), reach + 0.12, raySize,
-                entity -> entity != null && entity.isValid() && !entity.equals(viewer)
-                        && (entity.equals(target) || (!(entity instanceof Item) && !(entity instanceof ExperienceOrb))));
+                entity -> shouldConsiderEntity(entity != null && entity.isValid(),
+                        entity != null && entity.equals(viewer),
+                        entity != null && entity.equals(target),
+                        entity instanceof Item, entity instanceof ExperienceOrb));
         if (entityHit == null || !target.equals(entityHit.getHitEntity())) {
             return false;
         }
@@ -70,6 +72,11 @@ final class VisibilityRaycast {
                 eye, eye.getDirection(), Math.max(0.02, entityDistance - 0.02),
                 FluidCollisionMode.NEVER, false);
         return blockHit == null;
+    }
+
+    /** Pure predicate policy used by the entity raycast; harmless drops/orbs cannot occlude another target. */
+    static boolean shouldConsiderEntity(boolean valid, boolean viewer, boolean target, boolean item, boolean experienceOrb) {
+        return valid && !viewer && (target || (!item && !experienceOrb));
     }
 
     /**
