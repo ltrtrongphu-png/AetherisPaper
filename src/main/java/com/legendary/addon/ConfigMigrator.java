@@ -73,7 +73,6 @@ final class ConfigMigrator {
             user.setInlineComments(key, defaults.getInlineComments(key));
             added.add(key);
         }
-");
         user.set("config-version", CURRENT_VERSION);
 
         Path backup = uniqueBackup(file.toPath(), version);
