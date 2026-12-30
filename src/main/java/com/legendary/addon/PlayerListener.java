@@ -1,5 +1,7 @@
 package com.legendary.addon;
 
+import io.papermc.paper.event.packet.PlayerChunkLoadEvent;
+import io.papermc.paper.event.packet.PlayerChunkUnloadEvent;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -29,6 +31,18 @@ public final class PlayerListener implements Listener {
         if (HandshakeCodec.CHALLENGE_CHANNEL.equals(event.getChannel())) {
             service.onChannelRegistered(event.getPlayer());
         }
+    }
+
+    /** The client has received this chunk; apply the configured visual disguise for this viewer. */
+    @EventHandler
+    public void onChunkLoad(PlayerChunkLoadEvent event) {
+        containerGuard.onChunkLoad(event.getPlayer(), event.getChunk());
+    }
+
+    /** The client is about to forget this chunk; stop retaining per-viewer positions from it. */
+    @EventHandler
+    public void onChunkUnload(PlayerChunkUnloadEvent event) {
+        containerGuard.onChunkUnload(event.getPlayer(), event.getChunk());
     }
 
     @EventHandler
