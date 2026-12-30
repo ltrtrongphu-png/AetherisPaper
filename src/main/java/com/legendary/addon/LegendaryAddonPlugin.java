@@ -13,6 +13,8 @@ import org.bukkit.plugin.messaging.Messenger;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.function.Consumer;
 
 public final class LegendaryAddonPlugin extends JavaPlugin {
@@ -39,12 +41,13 @@ public final class LegendaryAddonPlugin extends JavaPlugin {
         try {
             startUp();
         } catch (RuntimeException ex) {
-            getComponentLogger().error("LegendaryPlugin Add-on khởi động thất bại, plugin sẽ tự tắt.", ex);
+            getComponentLogger().error("Aetheris khởi động thất bại, plugin sẽ tự tắt.", ex);
             getServer().getPluginManager().disablePlugin(this);
         }
     }
 
     private void startUp() {
+        migrateLegacyDataFolder();
         saveDefaultConfig();
         try {
             ConfigMigrator.Result migration = ConfigMigrator.migrate(this);
@@ -92,7 +95,7 @@ public final class LegendaryAddonPlugin extends JavaPlugin {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
-        getComponentLogger().info("Dòng Trust Anchor cho mod (khóa công khai, cũng in bởi /legendary exportkey): {}", identity.trustAnchorLine());
+        getComponentLogger().info("Dòng Trust Anchor cho mod (khóa công khai, cũng in bởi /aetheris exportkey): {}", identity.trustAnchorLine());
         if (settings.gateEnabled() && !settings.kickIfMissingMod()) {
             getComponentLogger().warn("verification-gate.enabled=true nhưng handshake.kick-if-missing-mod=false: người chơi không có mod "
                     + "sẽ ở lại server nhưng bị chặn tương tác vĩnh viễn (PENDING). Hãy chắc đây là điều bạn muốn.");
@@ -122,7 +125,7 @@ public final class LegendaryAddonPlugin extends JavaPlugin {
         // Brigadier: Paper tự gỡ lệnh khi plugin tắt, không cần dọn CommandMap.
         LegendaryCommand legendaryCommand = new LegendaryCommand(this, service, allowlist, containerGuard);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
-                event.registrar().register(legendaryCommand.build(), "Quản lý LegendaryPlugin Add-on", LegendaryCommand.ALIASES));
+                event.registrar().register(legendaryCommand.build(), "Quản lý Aetheris", LegendaryCommand.ALIASES));
 
         // Trường hợp plugin được nạp khi đã có người online (ví dụ /reload): bắt đầu kiểm tra cho họ.
         for (Player online : Bukkit.getOnlinePlayers()) {
@@ -134,7 +137,7 @@ public final class LegendaryAddonPlugin extends JavaPlugin {
             containerGuard.catchUp(online, settings.containerGuardCatchupRadiusChunks());
         }
         getComponentLogger().info(
-                "LegendaryPlugin Add-on đã bật. Allowlist có {} modid, timeout {} giây, nhịp tim {}, kick khi thiếu mod: {}.",
+                "Aetheris đã bật. Allowlist có {} modid, timeout {} giây, nhịp tim {}, kick khi thiếu mod: {}.",
                 allowlist.modCount(), settings.timeoutSeconds(),
                 settings.heartbeatMinutes() > 0 ? settings.heartbeatMinutes() + " phút" : "tắt",
                 settings.kickIfMissingMod());
@@ -164,6 +167,43 @@ public final class LegendaryAddonPlugin extends JavaPlugin {
         getServer().getMessenger().unregisterIncomingPluginChannel(this);
         getServer().getMessenger().unregisterOutgoingPluginChannel(this);
         unregisterPermissions();
+    }
+
+    /**
+     * The plugin descriptor now uses the AetherisPaper data folder. Copy legacy user data once,
+     * without overwriting files already present in the new folder and without deleting the old folder.
+     */
+    private void migrateLegacyDataFolder() {
+        File newFolder = getDataFolder();
+        File parent = newFolder.getParentFile();
+        if (parent == null) {
+            return;
+        }
+        Path legacyFolder = parent.toPath().resolve("LegendaryPluginAddon");
+        Path currentFolder = newFolder.toPath();
+        if (!Files.isDirectory(legacyFolder) || legacyFolder.equals(currentFolder)) {
+            return;
+        }
+        int copied = 0;
+        try (var paths = Files.walk(legacyFolder)) {
+            for (Path source : paths.filter(Files::isRegularFile).toList()) {
+                if (source.getFileName().toString().endsWith(".tmp")) {
+                    continue;
+                }
+                Path target = currentFolder.resolve(legacyFolder.relativize(source));
+                Files.createDirectories(target.getParent());
+                if (Files.notExists(target)) {
+                    Files.copy(source, target, java.nio.file.StandardCopyOption.COPY_ATTRIBUTES);
+                    copied++;
+                }
+            }
+        } catch (IOException ex) {
+            throw new IllegalStateException("Không thể chuyển dữ liệu từ plugins/LegendaryPluginAddon sang plugins/AetherisPaper; dừng để tránh chạy thiếu khóa/cấu hình.", ex);
+        }
+        if (copied > 0) {
+            getComponentLogger().info("Đã sao chép {} tệp dữ liệu cũ từ plugins/LegendaryPluginAddon sang plugins/AetherisPaper. "
+                    + "Thư mục cũ vẫn được giữ nguyên; file đã tồn tại ở thư mục mới không bị ghi đè.", copied);
+        }
     }
 
     /** Đọc config.yml trực tiếp từ đĩa; ném lỗi nếu file không phải YAML hợp lệ (không rơi về giá trị mặc định). */
@@ -205,7 +245,7 @@ public final class LegendaryAddonPlugin extends JavaPlugin {
             Bukkit.getGlobalRegionScheduler().run(this, sync -> {
                 if (result != null) {
                     if (service != null && result.keyId() != service.identity().keyId()) {
-                        getComponentLogger().warn("handshake.key-id đã đổi ({} -> {}) nhưng /legendary reload KHÔNG đổi khóa đang dùng; "
+                        getComponentLogger().warn("handshake.key-id đã đổi ({} -> {}) nhưng /aetheris reload KHÔNG đổi khóa đang dùng; "
                                 + "hãy khởi động lại server để áp dụng.", service.identity().keyId(), result.keyId());
                     }
                     settings = result;
@@ -246,7 +286,7 @@ public final class LegendaryAddonPlugin extends JavaPlugin {
 
     private void registerPermissions() {
         PluginManager manager = getServer().getPluginManager();
-        addPermission(manager, PERM_ADMIN, "Dùng lệnh /legendary", PermissionDefault.OP);
+        addPermission(manager, PERM_ADMIN, "Dùng lệnh /aetheris", PermissionDefault.OP);
         addPermission(manager, PERM_NOTIFY, "Nhận cảnh báo mod chưa được duyệt", PermissionDefault.OP);
         addPermission(manager, PERM_BYPASS, "Bỏ qua việc xác minh mod (handshake)", PermissionDefault.FALSE);
         addPermission(manager, PERM_CONTAINER_BYPASS, "Thấy container thật ngay, không bị giấu/chờ lại gần", PermissionDefault.OP);

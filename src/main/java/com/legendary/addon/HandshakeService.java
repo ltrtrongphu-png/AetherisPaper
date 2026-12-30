@@ -414,7 +414,7 @@ public final class HandshakeService {
         }
         if (settings.notifyMissingMod() && !session.missingNotified) {
             session.missingNotified = true;
-            String reason = invalid ? "handshake lỗi (" + describe(session.lastFailure) + ")" : "không có mod LegendaryMod";
+            String reason = invalid ? "handshake lỗi (" + describe(session.lastFailure) + ")" : "không có mod Aetheris";
             notifier.alertText(player.getName() + " " + reason + (settings.kickIfMissingMod() ? " và đã bị kick." : "."));
         }
     }

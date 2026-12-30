@@ -26,13 +26,13 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * /legendary <reload|info|allow|disallow|allowall|list|guard-status|exportkey>, đăng ký bằng Brigadier của Paper
+ * /aetheris <reload|info|allow|disallow|allowall|list|guard-status|exportkey>, đăng ký bằng Brigadier của Paper
  * qua LifecycleEvents.COMMANDS (xem LegendaryAddonPlugin). KHÔNG dùng CommandMap/getKnownCommands nữa: Paper tự dọn
  * lệnh Brigadier khi plugin tắt và khi reload lệnh. Gợi ý Tab (suggests) và quyền (requires) nằm ngay trong cây lệnh.
  */
 public final class LegendaryCommand {
 
-    public static final List<String> ALIASES = List.of("lg", "laddon", "modguard");
+    public static final List<String> ALIASES = List.of("legendary", "lg", "laddon", "modguard");
     private static final int MAX_LIST_LINES = 60;
     private static final int MAX_INFO_LINES = 40;
 
@@ -59,7 +59,7 @@ public final class LegendaryCommand {
 
     /** Dựng cây lệnh. Mọi nhánh con đều kế thừa điều kiện quyền legendary.addon.admin từ gốc. */
     public LiteralCommandNode<CommandSourceStack> build() {
-        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("legendary")
+        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("aetheris")
                 .requires(LegendaryCommand::isAdmin)
                 .executes(ctx -> {
                     sendUsage(sender(ctx));
@@ -152,24 +152,24 @@ public final class LegendaryCommand {
     }
 
     private void sendUsage(CommandSender sender) {
-        sender.sendMessage(Component.text("LegendaryPlugin Add-on - các lệnh:", NamedTextColor.GOLD));
-        sender.sendMessage(Component.text("/legendary reload", NamedTextColor.YELLOW)
+        sender.sendMessage(Component.text("Aetheris - các lệnh:", NamedTextColor.GOLD));
+        sender.sendMessage(Component.text("/aetheris reload", NamedTextColor.YELLOW)
                 .append(Component.text(" - nạp lại config.yml và allowlist.yml", NamedTextColor.GRAY)));
-        sender.sendMessage(Component.text("/legendary info <người chơi>", NamedTextColor.YELLOW)
+        sender.sendMessage(Component.text("/aetheris info <người chơi>", NamedTextColor.YELLOW)
                 .append(Component.text(" - xem mod chưa được duyệt của người đang online", NamedTextColor.GRAY)));
-        sender.sendMessage(Component.text("/legendary allow <modid> <sha256|*>", NamedTextColor.YELLOW)
+        sender.sendMessage(Component.text("/aetheris allow <modid> <sha256|*>", NamedTextColor.YELLOW)
                 .append(Component.text(" - duyệt một mod", NamedTextColor.GRAY)));
-        sender.sendMessage(Component.text("/legendary disallow <modid> [sha256|*]", NamedTextColor.YELLOW)
+        sender.sendMessage(Component.text("/aetheris disallow <modid> [sha256|*]", NamedTextColor.YELLOW)
                 .append(Component.text(" - gỡ duyệt (bỏ trống hash để gỡ cả modid)", NamedTextColor.GRAY)));
-        sender.sendMessage(Component.text("/legendary allowall <người chơi>", NamedTextColor.YELLOW)
+        sender.sendMessage(Component.text("/aetheris allowall <người chơi>", NamedTextColor.YELLOW)
                 .append(Component.text(" - duyệt toàn bộ mod người đó đang dùng", NamedTextColor.GRAY)));
-        sender.sendMessage(Component.text("/legendary list [modid]", NamedTextColor.YELLOW)
+        sender.sendMessage(Component.text("/aetheris list [modid]", NamedTextColor.YELLOW)
                 .append(Component.text(" - xem allowlist hiện tại", NamedTextColor.GRAY)));
-        sender.sendMessage(Component.text("/legendary guard-status", NamedTextColor.YELLOW)
+        sender.sendMessage(Component.text("/aetheris guard-status", NamedTextColor.YELLOW)
                 .append(Component.text(" - xem tình trạng tính năng giấu rương/thùng (container-guard)", NamedTextColor.GRAY)));
-        sender.sendMessage(Component.text("/legendary antiesp", NamedTextColor.YELLOW)
+        sender.sendMessage(Component.text("/aetheris antiesp", NamedTextColor.YELLOW)
                 .append(Component.text(" - trạng thái Entity Occlusion / Interaction Guard độc lập", NamedTextColor.GRAY)));
-        sender.sendMessage(Component.text("/legendary exportkey", NamedTextColor.YELLOW)
+        sender.sendMessage(Component.text("/aetheris exportkey", NamedTextColor.YELLOW)
                 .append(Component.text(" - in Ed25519 public key để dán vào mod LegendaryMod", NamedTextColor.GRAY)));
     }
 
@@ -207,7 +207,7 @@ public final class LegendaryCommand {
         int shown = 0;
         for (Map.Entry<String, Set<String>> entry : snapshot.entrySet()) {
             if (shown >= MAX_LIST_LINES) {
-                sender.sendMessage(Component.text(" … và " + (snapshot.size() - shown) + " modid khác. Dùng /legendary list <modid>.",
+                sender.sendMessage(Component.text(" … và " + (snapshot.size() - shown) + " modid khác. Dùng /aetheris list <modid>.",
                         NamedTextColor.GRAY));
                 break;
             }
@@ -235,7 +235,7 @@ public final class LegendaryCommand {
     private void exportKey(CommandSender sender) {
         sender.sendMessage(Component.text("Dòng Trust Anchor (Ed25519 public key, định dạng keyId:base64):", NamedTextColor.GOLD));
         sender.sendMessage(Component.text(service.identity().trustAnchorLine(), NamedTextColor.WHITE));
-        sender.sendMessage(Component.text("Dán nguyên dòng trên vào src/main/resources/legendary-trustanchor.txt của mod LegendaryMod rồi build lại. "
+        sender.sendMessage(Component.text("Dán nguyên dòng trên vào src/main/resources/aetheris-trustanchor.txt của mod LegendaryMod rồi build lại. "
                 + "Đây là khóa công khai; KHÔNG bao giờ chia sẻ tệp server_<keyId>_private.key.", NamedTextColor.GRAY));
     }
 
@@ -273,7 +273,7 @@ public final class LegendaryCommand {
         List<Violation> violations = allowlist.evaluate(report.entries());
         sender.sendMessage(Component.text(target.getName() + " [" + (service.isRestricted(target) ? "PENDING" : "VERIFIED/BYPASS") + "]: "
                 + report.entries().size() + " mod, "
-                + violations.size() + " chưa được duyệt (LegendaryPlugin Add-on " + report.modVersion() + ")", NamedTextColor.GOLD));
+                + violations.size() + " chưa được duyệt (Aetheris " + report.modVersion() + ")", NamedTextColor.GOLD));
         int shown = 0;
         for (Violation violation : violations) {
             if (shown >= MAX_INFO_LINES) {

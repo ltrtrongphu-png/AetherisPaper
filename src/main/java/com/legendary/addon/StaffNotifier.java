@@ -47,7 +47,7 @@ public final class StaffNotifier {
         List<Component> lines = new ArrayList<>();
         lines.add(settings.prefix()
                 .append(Component.text(playerName, NamedTextColor.YELLOW))
-                .append(Component.text(" có " + violations.size() + " mod chưa được duyệt (LegendaryPlugin Add-on " + modVersion + "):",
+                .append(Component.text(" có " + violations.size() + " mod chưa được duyệt (Aetheris " + modVersion + "):",
                         NamedTextColor.GRAY)));
 
         int shown = 0;
@@ -61,8 +61,8 @@ public final class StaffNotifier {
                     ? Component.text("mod lạ", NamedTextColor.RED)
                     : Component.text("hash lạ", NamedTextColor.GOLD);
             Component hover = Component.text("SHA-256: " + (noHash ? "(không có)" : entry.sha256Hex())
-                    + "\nBấm để điền sẵn lệnh /legendary allow", NamedTextColor.GRAY);
-            String suggestion = "/legendary allow " + entry.modId() + " " + (noHash ? "*" : entry.sha256Hex());
+                    + "\nBấm để điền sẵn lệnh /aetheris allow", NamedTextColor.GRAY);
+            String suggestion = "/aetheris allow " + entry.modId() + " " + (noHash ? "*" : entry.sha256Hex());
 
             lines.add(Component.text(" • ", NamedTextColor.DARK_GRAY)
                     .append(Component.text(entry.modId(), NamedTextColor.WHITE))
@@ -75,7 +75,7 @@ public final class StaffNotifier {
             shown++;
         }
         if (violations.size() > shown) {
-            lines.add(Component.text(" … và " + (violations.size() - shown) + " mod khác. Dùng /legendary info " + playerName,
+            lines.add(Component.text(" … và " + (violations.size() - shown) + " mod khác. Dùng /aetheris info " + playerName,
                     NamedTextColor.GRAY));
         }
         broadcast(Component.join(JoinConfiguration.newlines(), lines));
