@@ -5,6 +5,8 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.ExperienceOrb;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.RayTraceResult;
@@ -53,7 +55,8 @@ final class VisibilityRaycast {
 
         RayTraceResult entityHit = world.rayTraceEntities(
                 eye, eye.getDirection(), reach + 0.12, raySize,
-                entity -> entity != null && entity.isValid() && !entity.equals(viewer));
+                entity -> entity != null && entity.isValid() && !entity.equals(viewer)
+                        && (entity.equals(target) || (!(entity instanceof Item) && !(entity instanceof ExperienceOrb))));
         if (entityHit == null || !target.equals(entityHit.getHitEntity())) {
             return false;
         }
