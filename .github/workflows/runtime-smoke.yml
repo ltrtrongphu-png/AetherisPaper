@@ -62,7 +62,7 @@ jobs:
           SERVER_DIR="$GITHUB_WORKSPACE/.runtime-paper/server"
           mkdir -p "$SERVER_DIR/plugins/LegendaryPluginAddon"
 
-          cp target/LegendaryPluginAddon-4.0.0.jar "$SERVER_DIR/plugins/LegendaryPluginAddon.jar"
+          cp target/AetherisPaper-4.0.0.jar "$SERVER_DIR/plugins/LegendaryPluginAddon.jar"
           printf 'eula=true\n' > "$SERVER_DIR/eula.txt"
 
           cat > "$SERVER_DIR/server.properties" <<'EOF'
@@ -76,9 +76,12 @@ jobs:
           enable-rcon=false
           EOF
 
-          # Exercise the actual v4 -> v5 config migration on a real Paper startup.
+          # Seed the old plugin data folder. AetherisPaper must copy it without deleting or overwriting it.
+          # The old config values exercise v4 -> v6 migration, default rebranding and preservation of user edits.
           cat > "$SERVER_DIR/plugins/LegendaryPluginAddon/config.yml" <<'EOF'
           config-version: 4
+          handshake:
+            timeout-seconds: 15
           anti-esp:
             entity-occlusion:
               enabled: true
@@ -87,6 +90,16 @@ jobs:
               max-checks-per-pass: 48
             interaction-guard:
               enabled: true
+          messages:
+            prefix: "<gradient:#ffaa00:#ff5500><bold>[Legendary Add-on]</bold></gradient> "
+            kick-missing-mod: "<red>Server yêu cầu bạn cài mod <yellow>LegendaryMod</yellow> để vào chơi.<newline><gray>Hãy liên hệ staff để lấy file mod.</gray>"
+            kick-invalid-mod: "<red>Mod <yellow>LegendaryMod</yellow> của bạn không hợp lệ hoặc đã cũ.<newline><gray>Hãy cài lại phiên bản mới nhất do staff cung cấp.</gray>"
+            verification-pending: "<yellow>Bạn chưa được xác minh mod <white>LegendaryMod</white>, nên chưa thể tương tác. Hãy chờ vài giây hoặc cài lại mod.</yellow>"
+          EOF
+          cat > "$SERVER_DIR/plugins/LegendaryPluginAddon/allowlist.yml" <<'EOF'
+          mods:
+            "migration_fixture_mod":
+              - "*"
           EOF
 
       - name: Boot Paper, exercise commands, reload and shutdown
@@ -138,7 +151,7 @@ jobs:
           }
 
           wait_for_log 'Done (' 180
-          wait_for_log 'LegendaryPlugin Add-on đã bật' 30
+          wait_for_log 'Aetheris đã bật' 30
           echo 'RUNTIME_MARKER: paper-booted'
 
           # Exercise the real Minecraft status handshake over TCP on the isolated loopback server.
@@ -217,119 +230,123 @@ jobs:
           echo 'RUNTIME_MARKER: minecraft-status-ping-passed'
 
           # Confirm real plugin initialization, key generation, config migration and admin commands.
-          test -f plugins/LegendaryPluginAddon/keys/server_1_private.key
-          test -f plugins/LegendaryPluginAddon/keys/server_1_public.key
-          test "$(stat -c '%a' plugins/LegendaryPluginAddon/keys/server_1_private.key)" = '600'
-          test -f plugins/LegendaryPluginAddon/config.yml.bak-v4
-          grep -Eq '^config-version: 5$' plugins/LegendaryPluginAddon/config.yml
-          grep -Eq "^    update-interval-ticks: 30$" plugins/LegendaryPluginAddon/config.yml
-          grep -Eq "^    max-checks-per-pass: 32$" plugins/LegendaryPluginAddon/config.yml
+          test -f plugins/AetherisPaper/keys/server_1_private.key
+          test -f plugins/AetherisPaper/keys/server_1_public.key
+          test "$(stat -c '%a' plugins/AetherisPaper/keys/server_1_private.key)" = '600'
+          test -f plugins/AetherisPaper/config.yml.bak-v4
+          grep -Eq '^config-version: 6 plugins/AetherisPaper/config.yml
+          grep -Eq "^    update-interval-ticks: 30$" plugins/AetherisPaper/config.yml
+          grep -Eq "^    max-checks-per-pass: 32$" plugins/AetherisPaper/config.yml
+          grep -Eq "^    timeout-seconds: 15$" plugins/AetherisPaper/config.yml
+          grep -Fq '[Aetheris]' plugins/AetherisPaper/config.yml
+          grep -Fq '"migration_fixture_mod"' plugins/AetherisPaper/allowlist.yml
+          test -f plugins/LegendaryPluginAddon/config.yml
 
-          send_command 'legendary antiesp'
+          send_command 'aetheris antiesp'
           wait_for_log 'Entity Occlusion: enabled=true' 15
           wait_for_log 'Interaction Guard: enabled=true' 15
 
-          send_command 'legendary guard-status'
+          send_command 'aetheris guard-status'
           wait_for_log 'ContainerGuard: visual-only fallback bật: false' 15
 
 
           echo 'RUNTIME_MARKER: antiesp-and-guard-status-passed'
           # Exercise allowlist management commands and reject malformed user input.
-          send_command 'legendary list runtime_smoke_mod'
+          send_command 'aetheris list runtime_smoke_mod'
           wait_for_log 'runtime_smoke_mod chưa được duyệt.' 15
 
-          send_command 'legendary allow runtime_smoke_mod *'
+          send_command 'aetheris allow runtime_smoke_mod *'
           wait_for_log 'Đã duyệt runtime_smoke_mod (mọi hash).' 15
-          send_command 'legendary list runtime_smoke_mod'
+          send_command 'aetheris list runtime_smoke_mod'
           wait_for_log 'runtime_smoke_mod: *' 15
 
           for _ in $(seq 1 15); do
-            if grep -Fq '"runtime_smoke_mod":' plugins/LegendaryPluginAddon/allowlist.yml; then
+            if grep -Fq '"runtime_smoke_mod":' plugins/AetherisPaper/allowlist.yml; then
               break
             fi
             sleep 1
           done
-          grep -Fq '"runtime_smoke_mod":' plugins/LegendaryPluginAddon/allowlist.yml
+          grep -Fq '"runtime_smoke_mod":' plugins/AetherisPaper/allowlist.yml
 
-          send_command 'legendary allow runtime_smoke_mod invalid-hash'
+          send_command 'aetheris allow runtime_smoke_mod invalid-hash'
           wait_for_log 'Hash phải là SHA-256 gồm 64 ký tự hex hoặc dấu *.' 15
-          send_command 'legendary allow "INVALID!" *'
+          send_command 'aetheris allow "INVALID!" *'
           wait_for_log 'modid không hợp lệ' 15
 
-          send_command 'legendary disallow runtime_smoke_mod *'
+          send_command 'aetheris disallow runtime_smoke_mod *'
           wait_for_log 'Đã gỡ runtime_smoke_mod (*) khỏi allowlist.' 15
-          send_command 'legendary list runtime_smoke_mod'
+          send_command 'aetheris list runtime_smoke_mod'
           wait_for_log 'runtime_smoke_mod chưa được duyệt.' 15
 
           for _ in $(seq 1 15); do
-            if ! grep -Fq '"runtime_smoke_mod":' plugins/LegendaryPluginAddon/allowlist.yml; then
+            if ! grep -Fq '"runtime_smoke_mod":' plugins/AetherisPaper/allowlist.yml; then
               break
             fi
             sleep 1
           done
-          ! grep -Fq '"runtime_smoke_mod":' plugins/LegendaryPluginAddon/allowlist.yml
+          ! grep -Fq '"runtime_smoke_mod":' plugins/AetherisPaper/allowlist.yml
 
           echo 'RUNTIME_MARKER: basic-allowlist-validation-passed'
           # Burst regression: many allow/disallow updates must converge to the final snapshot on disk.
           for _ in $(seq 1 32); do
-            printf 'legendary allow runtime_burst_mod *\n' >&9
-            printf 'legendary disallow runtime_burst_mod *\n' >&9
+            printf 'aetheris allow runtime_burst_mod *\n' >&9
+            printf 'aetheris disallow runtime_burst_mod *\n' >&9
           done
-            printf 'legendary allow runtime_burst_mod *\n' >&9
+            printf 'aetheris allow runtime_burst_mod *\n' >&9
           for _ in $(seq 1 20); do
-            if grep -Fq '"runtime_burst_mod":' plugins/LegendaryPluginAddon/allowlist.yml; then
+            if grep -Fq '"runtime_burst_mod":' plugins/AetherisPaper/allowlist.yml; then
               break
             fi
             sleep 1
           done
-          grep -Fq '"runtime_burst_mod":' plugins/LegendaryPluginAddon/allowlist.yml
+          grep -Fq '"runtime_burst_mod":' plugins/AetherisPaper/allowlist.yml
 
-          send_command 'legendary reload'
+          send_command 'aetheris reload'
           wait_for_log 'Đã nạp lại config.yml và allowlist.yml' 30
-          send_command 'legendary list runtime_burst_mod'
+          send_command 'aetheris list runtime_burst_mod'
           wait_for_log 'runtime_burst_mod: *' 15
-          send_command 'legendary disallow runtime_burst_mod *'
+          send_command 'aetheris disallow runtime_burst_mod *'
           wait_for_log 'Đã gỡ runtime_burst_mod (*) khỏi allowlist.' 15
           for _ in $(seq 1 20); do
-            if ! grep -Fq '"runtime_burst_mod":' plugins/LegendaryPluginAddon/allowlist.yml; then
+            if ! grep -Fq '"runtime_burst_mod":' plugins/AetherisPaper/allowlist.yml; then
               break
             fi
             sleep 1
           done
-          ! grep -Fq '"runtime_burst_mod":' plugins/LegendaryPluginAddon/allowlist.yml
+          ! grep -Fq '"runtime_burst_mod":' plugins/AetherisPaper/allowlist.yml
 
           echo 'RUNTIME_MARKER: allowlist-burst-passed'
           send_command 'legendary exportkey'
           wait_for_log 'Dòng Trust Anchor' 15
 
-          send_command 'legendary reload'
+          send_command 'aetheris reload'
           wait_for_log 'Đã nạp lại config.yml và allowlist.yml' 30
 
           echo 'RUNTIME_MARKER: reload-success-and-exportkey-passed'
           # Negative-path test: malformed YAML must be rejected without replacing the active settings.
-          cp plugins/LegendaryPluginAddon/config.yml "$RUNNER_TEMP/config-good.yml"
-          printf 'broken: [unterminated\n' > plugins/LegendaryPluginAddon/config.yml
-          send_command 'legendary reload'
+          cp plugins/AetherisPaper/config.yml "$RUNNER_TEMP/config-good.yml"
+          printf 'broken: [unterminated\n' > plugins/AetherisPaper/config.yml
+          send_command 'aetheris reload'
           wait_for_log 'Reload thất bại - config.yml lỗi:' 20
-          cp "$RUNNER_TEMP/config-good.yml" plugins/LegendaryPluginAddon/config.yml
-          send_command 'legendary reload'
+          cp "$RUNNER_TEMP/config-good.yml" plugins/AetherisPaper/config.yml
+          send_command 'aetheris reload'
           wait_for_log 'Đã nạp lại config.yml và allowlist.yml' 30
 
 
           echo 'RUNTIME_MARKER: config-negative-and-recovery-passed'
           # A broken allowlist must not replace the in-memory snapshot; restoring it must recover cleanly.
-          cp plugins/LegendaryPluginAddon/allowlist.yml "$RUNNER_TEMP/allowlist-good.yml"
-          printf 'mods: [unterminated\n' > plugins/LegendaryPluginAddon/allowlist.yml
-          send_command 'legendary reload'
+          cp plugins/AetherisPaper/allowlist.yml "$RUNNER_TEMP/allowlist-good.yml"
+          printf 'mods: [unterminated\n' > plugins/AetherisPaper/allowlist.yml
+          send_command 'aetheris reload'
           wait_for_log 'Nạp allowlist.yml thất bại, xem console. Danh sách cũ được giữ nguyên.' 20
-          cp "$RUNNER_TEMP/allowlist-good.yml" plugins/LegendaryPluginAddon/allowlist.yml
-          send_command 'legendary reload'
+          cp "$RUNNER_TEMP/allowlist-good.yml" plugins/AetherisPaper/allowlist.yml
+          send_command 'aetheris reload'
           wait_for_log 'Đã nạp lại config.yml và allowlist.yml' 30
 
           echo 'RUNTIME_MARKER: allowlist-negative-and-recovery-passed'
           # Check that the plugin did not throw during enable or command handling.
-          if grep -E 'Error occurred while enabling LegendaryPlugin Add-on|Could not load.*LegendaryPluginAddon' "$LOG"; then
-            echo 'LegendaryPlugin Add-on emitted a Paper load/enable error.' >&2
+          if grep -E 'Error occurred while enabling Aetheris|Could not load.*AetherisPaper' "$LOG"; then
+            echo 'Aetheris emitted a Paper load/enable error.' >&2
             exit 1
           fi
 
@@ -343,10 +360,139 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: LegendaryPaper-Paper-1.21.4-runtime-smoke
+          name: AetherisPaper-Paper-1.21.4-runtime-smoke
           path: |
             .runtime-paper/logs/paper.log
-            .runtime-paper/server/plugins/LegendaryPluginAddon/config.yml
-            .runtime-paper/server/plugins/LegendaryPluginAddon/config.yml.bak-v4
+            .runtime-paper/server/plugins/AetherisPaper/config.yml
+            .runtime-paper/server/plugins/AetherisPaper/config.yml.bak-v4
+          if-no-files-found: warn
+          retention-days: 14
+ plugins/AetherisPaper/config.yml
+          grep -Eq "^    update-interval-ticks: 30$" plugins/AetherisPaper/config.yml
+          grep -Eq "^    max-checks-per-pass: 32$" plugins/AetherisPaper/config.yml
+
+          send_command 'aetheris antiesp'
+          wait_for_log 'Entity Occlusion: enabled=true' 15
+          wait_for_log 'Interaction Guard: enabled=true' 15
+
+          send_command 'aetheris guard-status'
+          wait_for_log 'ContainerGuard: visual-only fallback bật: false' 15
+
+
+          echo 'RUNTIME_MARKER: antiesp-and-guard-status-passed'
+          # Exercise allowlist management commands and reject malformed user input.
+          send_command 'aetheris list runtime_smoke_mod'
+          wait_for_log 'runtime_smoke_mod chưa được duyệt.' 15
+
+          send_command 'aetheris allow runtime_smoke_mod *'
+          wait_for_log 'Đã duyệt runtime_smoke_mod (mọi hash).' 15
+          send_command 'aetheris list runtime_smoke_mod'
+          wait_for_log 'runtime_smoke_mod: *' 15
+
+          for _ in $(seq 1 15); do
+            if grep -Fq '"runtime_smoke_mod":' plugins/AetherisPaper/allowlist.yml; then
+              break
+            fi
+            sleep 1
+          done
+          grep -Fq '"runtime_smoke_mod":' plugins/AetherisPaper/allowlist.yml
+
+          send_command 'aetheris allow runtime_smoke_mod invalid-hash'
+          wait_for_log 'Hash phải là SHA-256 gồm 64 ký tự hex hoặc dấu *.' 15
+          send_command 'aetheris allow "INVALID!" *'
+          wait_for_log 'modid không hợp lệ' 15
+
+          send_command 'aetheris disallow runtime_smoke_mod *'
+          wait_for_log 'Đã gỡ runtime_smoke_mod (*) khỏi allowlist.' 15
+          send_command 'aetheris list runtime_smoke_mod'
+          wait_for_log 'runtime_smoke_mod chưa được duyệt.' 15
+
+          for _ in $(seq 1 15); do
+            if ! grep -Fq '"runtime_smoke_mod":' plugins/AetherisPaper/allowlist.yml; then
+              break
+            fi
+            sleep 1
+          done
+          ! grep -Fq '"runtime_smoke_mod":' plugins/AetherisPaper/allowlist.yml
+
+          echo 'RUNTIME_MARKER: basic-allowlist-validation-passed'
+          # Burst regression: many allow/disallow updates must converge to the final snapshot on disk.
+          for _ in $(seq 1 32); do
+            printf 'aetheris allow runtime_burst_mod *\n' >&9
+            printf 'aetheris disallow runtime_burst_mod *\n' >&9
+          done
+            printf 'aetheris allow runtime_burst_mod *\n' >&9
+          for _ in $(seq 1 20); do
+            if grep -Fq '"runtime_burst_mod":' plugins/AetherisPaper/allowlist.yml; then
+              break
+            fi
+            sleep 1
+          done
+          grep -Fq '"runtime_burst_mod":' plugins/AetherisPaper/allowlist.yml
+
+          send_command 'aetheris reload'
+          wait_for_log 'Đã nạp lại config.yml và allowlist.yml' 30
+          send_command 'aetheris list runtime_burst_mod'
+          wait_for_log 'runtime_burst_mod: *' 15
+          send_command 'aetheris disallow runtime_burst_mod *'
+          wait_for_log 'Đã gỡ runtime_burst_mod (*) khỏi allowlist.' 15
+          for _ in $(seq 1 20); do
+            if ! grep -Fq '"runtime_burst_mod":' plugins/AetherisPaper/allowlist.yml; then
+              break
+            fi
+            sleep 1
+          done
+          ! grep -Fq '"runtime_burst_mod":' plugins/AetherisPaper/allowlist.yml
+
+          echo 'RUNTIME_MARKER: allowlist-burst-passed'
+          send_command 'legendary exportkey'
+          wait_for_log 'Dòng Trust Anchor' 15
+
+          send_command 'aetheris reload'
+          wait_for_log 'Đã nạp lại config.yml và allowlist.yml' 30
+
+          echo 'RUNTIME_MARKER: reload-success-and-exportkey-passed'
+          # Negative-path test: malformed YAML must be rejected without replacing the active settings.
+          cp plugins/AetherisPaper/config.yml "$RUNNER_TEMP/config-good.yml"
+          printf 'broken: [unterminated\n' > plugins/AetherisPaper/config.yml
+          send_command 'aetheris reload'
+          wait_for_log 'Reload thất bại - config.yml lỗi:' 20
+          cp "$RUNNER_TEMP/config-good.yml" plugins/AetherisPaper/config.yml
+          send_command 'aetheris reload'
+          wait_for_log 'Đã nạp lại config.yml và allowlist.yml' 30
+
+
+          echo 'RUNTIME_MARKER: config-negative-and-recovery-passed'
+          # A broken allowlist must not replace the in-memory snapshot; restoring it must recover cleanly.
+          cp plugins/AetherisPaper/allowlist.yml "$RUNNER_TEMP/allowlist-good.yml"
+          printf 'mods: [unterminated\n' > plugins/AetherisPaper/allowlist.yml
+          send_command 'aetheris reload'
+          wait_for_log 'Nạp allowlist.yml thất bại, xem console. Danh sách cũ được giữ nguyên.' 20
+          cp "$RUNNER_TEMP/allowlist-good.yml" plugins/AetherisPaper/allowlist.yml
+          send_command 'aetheris reload'
+          wait_for_log 'Đã nạp lại config.yml và allowlist.yml' 30
+
+          echo 'RUNTIME_MARKER: allowlist-negative-and-recovery-passed'
+          # Check that the plugin did not throw during enable or command handling.
+          if grep -E 'Error occurred while enabling Aetheris|Could not load.*AetherisPaper' "$LOG"; then
+            echo 'Aetheris emitted a Paper load/enable error.' >&2
+            exit 1
+          fi
+
+          echo 'RUNTIME_MARKER: all-console-checks-passed'
+          printf 'stop\n' >&9
+          wait "$PAPER_PID"
+          trap - EXIT
+          echo 'Paper runtime smoke test passed.'
+
+      - name: Upload runtime logs and migrated config (no private keys)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AetherisPaper-Paper-1.21.4-runtime-smoke
+          path: |
+            .runtime-paper/logs/paper.log
+            .runtime-paper/server/plugins/AetherisPaper/config.yml
+            .runtime-paper/server/plugins/AetherisPaper/config.yml.bak-v4
           if-no-files-found: warn
           retention-days: 14

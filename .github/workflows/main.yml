@@ -58,6 +58,6 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: LegendaryPluginAddon-${{ matrix.target }}
-          path: target/LegendaryPluginAddon-*.jar
+          name: AetherisPaper-${{ matrix.target }}
+          path: target/AetherisPaper-*.jar
           if-no-files-found: error
