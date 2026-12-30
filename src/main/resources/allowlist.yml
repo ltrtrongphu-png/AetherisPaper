@@ -1,11 +1,11 @@
-# LegendaryPlugin Add-on allowlist
+# Aetheris allowlist
 # Cú pháp:  "modid": danh sách SHA-256 (chữ thường) của file jar được phép.
 # Dùng "*" để chấp nhận mọi phiên bản/hash của modid đó.
 # Mod không có trong danh sách (hoặc sai hash) sẽ được báo cho staff, KHÔNG bị kick.
 # Cách nhanh nhất cho các mod khác: cho tài khoản staff tin cậy vào server với bộ mod chuẩn,
-# rồi chạy /legendary allowall <tên>. Plugin sẽ tự ghi lại file này khi bạn dùng /legendary allow hoặc allowall.
+# rồi chạy /aetheris allowall <tên>. Plugin sẽ tự ghi lại file này khi bạn dùng /aetheris allow hoặc allowall.
 #
-# QUAN TRỌNG - KHÔNG wildcard modid "legendarymod" (chính mod xác minh):
+# QUAN TRỌNG - KHÔNG wildcard client mod id "legendarymod" (legacy wire identifier) (chính mod xác minh):
 # nếu để "*" ở đây, một người sửa file mod LegendaryMod của họ để luôn báo cáo "sạch" sẽ lọt qua mà
 # plugin không hề biết, vì bất kỳ hash nào của modid "legendarymod" cũng được chấp nhận. Hãy khóa đúng
 # hash của bản build bạn phát hành bằng lệnh: legendary allow legendarymod <sha256>

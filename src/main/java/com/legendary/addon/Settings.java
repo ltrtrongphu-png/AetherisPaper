@@ -91,11 +91,11 @@ public final class Settings {
                 config.getBoolean("alerts.notify-console", true),
                 config.getBoolean("alerts.notify-missing-mod", true),
                 config.getBoolean("alerts.log-to-file", true),
-                mini.deserialize(config.getString("messages.prefix", "<gold>[LegendaryPlugin Add-on]</gold> ")),
+                mini.deserialize(config.getString("messages.prefix", "<gold>[Aetheris]</gold> ")),
                 mini.deserialize(config.getString("messages.kick-missing-mod",
-                        "<red>Server yêu cầu bạn cài mod LegendaryPlugin Add-on để vào chơi.</red>")),
+                        "<red>Server yêu cầu bạn cài mod Aetheris để vào chơi.</red>")),
                 mini.deserialize(config.getString("messages.kick-invalid-mod",
-                        "<red>Mod LegendaryPlugin Add-on của bạn không hợp lệ hoặc đã cũ.</red>")),
+                        "<red>Mod Aetheris của bạn không hợp lệ hoặc đã cũ.</red>")),
                 config.getBoolean("container-guard.enabled", false),
                 parseMaterials(config.getStringList("container-guard.container-types"), DEFAULT_CONTAINER_TYPES),
                 parseMaterial(config.getString("container-guard.disguise-material", "STONE"), Material.STONE),
@@ -116,7 +116,7 @@ public final class Settings {
     }
 
     static final String DEFAULT_PENDING_MESSAGE =
-            "<yellow>Bạn chưa được xác minh mod <white>LegendaryMod</white>, nên chưa thể tương tác. Hãy chờ vài giây hoặc cài lại mod.</yellow>";
+            "<yellow>Bạn chưa được xác minh mod <white>Aetheris</white>, nên chưa thể tương tác. Hãy chờ vài giây hoặc cài lại mod.</yellow>";
 
     /** Dùng khi container-types rỗng hoặc thiếu trong config.yml (ví dụ file cũ từ bản trước). */
     private static final List<String> DEFAULT_CONTAINER_TYPES = List.of(

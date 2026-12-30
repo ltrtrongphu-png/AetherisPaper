@@ -5,10 +5,10 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>com.legendary.addon</groupId>
-    <artifactId>legendarymod-paper-addon</artifactId>
+    <artifactId>aetheris-paper</artifactId>
     <version>4.0.0</version>
     <packaging>jar</packaging>
-    <name>LegendaryPlugin Add-on</name>
+    <name>Aetheris Paper</name>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -42,7 +42,7 @@
     </dependencies>
 
     <build>
-        <finalName>LegendaryPluginAddon-${project.version}</finalName>
+        <finalName>AetherisPaper-${project.version}</finalName>
         <resources>
             <resource>
                 <directory>src/main/resources</directory>

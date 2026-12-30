@@ -1,14 +1,14 @@
-# ===================== LegendaryPlugin Add-on =====================
-# Server tự sinh cặp khóa Ed25519 lần đầu chạy (plugins/LegendaryPluginAddon/keys/server_<keyId>_*.key).
-# Chạy "/legendary exportkey" để lấy dòng Trust Anchor 'keyId:base64' (khóa CÔNG KHAI, không bí mật), dán vào
+# ===================== Aetheris =====================
+# Server tự sinh cặp khóa Ed25519 lần đầu chạy (plugins/AetherisPaper/keys/server_<keyId>_*.key).
+# Chạy "/aetheris exportkey" để lấy dòng Trust Anchor 'keyId:base64' (khóa CÔNG KHAI, không bí mật), dán vào
 # legendary-trustanchor.txt của mod rồi build mod. KHÔNG bao giờ chia sẻ tệp server_<keyId>_private.key -
 # ai có tệp này có thể giả làm server của bạn.
 
 # Phiên bản định dạng config. Plugin tự nâng cấp (có sao lưu config.yml.bak-v<N>); đừng sửa tay số này.
-config-version: 5
+config-version: 6
 
 handshake:
-  # Khóa nào dùng để ký (0 - 255). Đổi số này CẦN KHỞI ĐỘNG LẠI server (/legendary reload không áp dụng).
+  # Khóa nào dùng để ký (0 - 255). Đổi số này CẦN KHỞI ĐỘNG LẠI server (/aetheris reload không áp dụng).
   # Dùng khi xoay khóa: tạo keyId mới, phát hành mod có cả hai keyId, đổi số này, sau đó thu hồi khóa cũ trong mod.
   key-id: 1
   # Số giây chờ mod phản hồi (lúc vào server, và sau mỗi lần hỏi lại định kỳ bên dưới) (3 - 120).
@@ -40,7 +40,7 @@ alerts:
   notify-console: true
   # Báo staff khi có người chơi không gửi handshake (chỉ có tác dụng nếu staff có quyền legendary.addon.notify).
   notify-missing-mod: true
-  # Ghi mỗi mod bị cảnh báo vào plugins/LegendaryPluginAddon/flagged-mods.log (ghi bất đồng bộ).
+  # Ghi mỗi mod bị cảnh báo vào plugins/AetherisPaper/flagged-mods.log (ghi bất đồng bộ).
   log-to-file: true
 
 # AntiESP độc lập: dùng API Paper, không yêu cầu cài Raytrace / PacketEvents / ProtocolLib.
@@ -68,7 +68,7 @@ container-guard:
   # ngay lập tức (ước lượng "khả năng cao họ đã tải chunk đó"); người ở xa hơn sẽ được xử lý bình
   # thường khi chunk đó tải cho họ sau này.
   place-notify-radius: 128
-  # Khi plugin bật (hoặc /legendary reload) lúc người chơi đã online từ trước, quét lại chunk trong
+  # Khi plugin bật (hoặc /aetheris reload) lúc người chơi đã online từ trước, quét lại chunk trong
   # bán kính này (tính bằng chunk) quanh họ để áp dụng giấu ngay, không cần đợi họ di chuyển sang
   # chunk mới. Chỉ quét chunk ĐANG THẬT SỰ tải trên server nên đặt cao hơn view-distance cũng an toàn.
   catchup-radius-chunks: 10
@@ -101,7 +101,7 @@ container-guard:
     - BLACK_SHULKER_BOX
 
 messages:
-  prefix: "<gradient:#ffaa00:#ff5500><bold>[Legendary Add-on]</bold></gradient> "
-  kick-missing-mod: "<red>Server yêu cầu bạn cài mod <yellow>LegendaryMod</yellow> để vào chơi.<newline><gray>Hãy liên hệ staff để lấy file mod.</gray>"
-  kick-invalid-mod: "<red>Mod <yellow>LegendaryMod</yellow> của bạn không hợp lệ hoặc đã cũ.<newline><gray>Hãy cài lại phiên bản mới nhất do staff cung cấp.</gray>"
-  verification-pending: "<yellow>Bạn chưa được xác minh mod <white>LegendaryMod</white>, nên chưa thể tương tác. Hãy chờ vài giây hoặc cài lại mod.</yellow>"
+  prefix: "<gradient:#00c8ff:#8b5cff><bold>[Aetheris]</bold></gradient> "
+  kick-missing-mod: "<red>Server yêu cầu bạn cài mod <yellow>Aetheris</yellow> để vào chơi.<newline><gray>Hãy liên hệ staff để lấy file mod.</gray>"
+  kick-invalid-mod: "<red>Mod <yellow>Aetheris</yellow> của bạn không hợp lệ hoặc đã cũ.<newline><gray>Hãy cài lại phiên bản mới nhất do staff cung cấp.</gray>"
+  verification-pending: "<yellow>Bạn chưa được xác minh mod <white>Aetheris</white>, nên chưa thể tương tác. Hãy chờ vài giây hoặc cài lại mod.</yellow>"

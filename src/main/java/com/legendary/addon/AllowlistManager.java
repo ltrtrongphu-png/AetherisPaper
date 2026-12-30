@@ -206,7 +206,7 @@ public final class AllowlistManager {
         return changed;
     }
 
-    /** Bản chụp chỉ-đọc của allowlist hiện tại, dùng cho /legendary list. */
+    /** Bản chụp chỉ-đọc của allowlist hiện tại, dùng cho /aetheris list. */
     public Map<String, Set<String>> snapshot() {
         return allowed;
     }
@@ -247,7 +247,7 @@ public final class AllowlistManager {
 
     private static String render(Map<String, Set<String>> data) {
         StringBuilder sb = new StringBuilder();
-        sb.append("# LegendaryPlugin Add-on allowlist (tự động ghi bởi plugin)\n");
+        sb.append("# Aetheris allowlist (tự động ghi bởi plugin)\n");
         sb.append("# \"modid\": danh sách SHA-256 chữ thường của file jar được phép; \"*\" = chấp nhận mọi hash.\n");
         if (data.isEmpty()) {
             sb.append("mods: {}\n");
