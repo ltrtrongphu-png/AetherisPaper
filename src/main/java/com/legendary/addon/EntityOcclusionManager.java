@@ -39,6 +39,10 @@ public final class EntityOcclusionManager implements Listener {
 
     private final LongAdder scans = new LongAdder();
     private final LongAdder entitiesChecked = new LongAdder();
+    private final LongAdder trackEvents = new LongAdder();
+    private final LongAdder trackEventRaycasts = new LongAdder();
+    private final LongAdder trackEventTimeNanos = new LongAdder();
+    private final AtomicLong trackEventMaxNanos = new AtomicLong();
     private final LongAdder hideTransitions = new LongAdder();
     private final LongAdder showTransitions = new LongAdder();
     private final LongAdder scanTimeNanos = new LongAdder();
@@ -74,38 +78,89 @@ public final class EntityOcclusionManager implements Listener {
             return;
         }
 
-        Player viewer = event.getPlayer();
-        Entity target = event.getEntity();
-        if (viewer.hasPermission(LegendaryAddonPlugin.PERM_ANTIESP_BYPASS) || !isCandidate(viewer, target)) {
-            return;
-        }
+        long startedAt = System.nanoTime();
+        trackEvents.increment();
+        try {
+            Player viewer = event.getPlayer();
+            Entity target = event.getEntity();
+            if (viewer.hasPermission(LegendaryAddonPlugin.PERM_ANTIESP_BYPASS) || !isCandidate(viewer, target)) {
+                return;
+            }
 
+            UUID viewerId = viewer.getUniqueId();
+            UUID targetId = target.getUniqueId();
+            rememberCandidate(viewer, target);
+
+            ConcurrentHashMap<UUID, Entity> hidden = hiddenByViewer.get(viewerId);
+            if (hidden != null && hidden.containsKey(targetId)) {
+                event.setCancelled(true);
+                return;
+            }
+
+            entitiesChecked.increment();
+            trackEventRaycasts.increment();
+            if (!VisibilityRaycast.isEntityOccluded(viewer.getEyeLocation(), target)) {
+                return;
+            }
+
+            // Prevent the spawn before it is sent. This is viewer-specific and does not mutate world entities.
+            event.setCancelled(true);
+            hiddenByViewer.computeIfAbsent(viewerId, ignored -> new ConcurrentHashMap<>())
+                    .put(targetId, target);
+            viewer.hideEntity(plugin, target);
+            hideTransitions.increment();
+        } finally {
+            long elapsed = System.nanoTime() - startedAt;
+            trackEventTimeNanos.add(elapsed);
+            trackEventMaxNanos.accumulateAndGet(elapsed, Math::max);
+        }
+    }
+
+    private boolean rememberCandidate(Player viewer, Entity target) {
+        if (!isCandidate(viewer, target)) {
+            return false;
+        }
         UUID viewerId = viewer.getUniqueId();
         UUID targetId = target.getUniqueId();
         ConcurrentHashMap<UUID, Entity> candidates = candidatesByViewer.computeIfAbsent(
                 viewerId, ignored -> new ConcurrentHashMap<>());
-        if (candidates.putIfAbsent(targetId, target) == null) {
-            candidateOrderByViewer.computeIfAbsent(viewerId, ignored -> new ConcurrentLinkedQueue<>())
-                    .offer(targetId);
+        if (candidates.putIfAbsent(targetId, target) != null) {
+            return false;
         }
+        candidateOrderByViewer.computeIfAbsent(viewerId, ignored -> new ConcurrentLinkedQueue<>())
+                .offer(targetId);
+        return true;
+    }
 
-        ConcurrentHashMap<UUID, Entity> hidden = hiddenByViewer.get(viewerId);
-        if (hidden != null && hidden.containsKey(targetId)) {
-            event.setCancelled(true);
+    /**
+     * Seeds the bounded scan queue from entities already present around an online player.
+     * Paper does not replay PlayerTrackEntityEvent merely because this listener was registered.
+     * The seed is consumed by the same max-checks-per-pass round-robin scan as future tracker events.
+     */
+    private void seedExistingCandidates(Player viewer) {
+        if (!enabled || !viewer.isOnline()
+                || viewer.hasPermission(LegendaryAddonPlugin.PERM_ANTIESP_BYPASS)) {
             return;
         }
-
-        entitiesChecked.increment();
-        if (!VisibilityRaycast.isEntityOccluded(viewer.getEyeLocation(), target)) {
-            return;
+        try {
+            int added = 0;
+            for (Entity entity : viewer.getWorld().getNearbyEntities(
+                    viewer.getLocation(), maxDistance, maxDistance, maxDistance,
+                    candidate -> isCandidate(viewer, candidate))) {
+                if (rememberCandidate(viewer, entity)) {
+                    added++;
+                }
+            }
+            if (added > 4096) {
+                plugin.getComponentLogger().warn(
+                        "Aetheris AntiESP đã nạp {} candidate quanh {}; vùng này có mật độ entity cao.",
+                        added, viewer.getName());
+            }
+        } catch (RuntimeException ex) {
+            plugin.getComponentLogger().warn(
+                    "Không thể nạp candidate AntiESP có sẵn quanh {}: {}",
+                    viewer.getName(), ex.toString());
         }
-
-        // Prevent the spawn before it is sent. This is viewer-specific and does not mutate world entities.
-        event.setCancelled(true);
-        hiddenByViewer.computeIfAbsent(viewerId, ignored -> new ConcurrentHashMap<>())
-                .put(targetId, target);
-        viewer.hideEntity(plugin, target);
-        hideTransitions.increment();
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -145,8 +200,9 @@ public final class EntityOcclusionManager implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
-        // Clear the old tracking snapshot before the destination tracker begins adding new candidates.
-        clearViewerState(event.getPlayer());
+        // Reveal hidden entities immediately, but retain the candidate queue. A short teleport can
+        // leave the same entities tracked, in which case Paper has no reason to emit a new track event.
+        revealHiddenEntities(event.getPlayer());
     }
 
     private boolean isCandidate(Player viewer, Entity target) {
@@ -181,6 +237,7 @@ public final class EntityOcclusionManager implements Listener {
         if (task != null) {
             tasks.put(id, task);
         }
+        seedExistingCandidates(player);
     }
 
     private void stop(Player player) {
@@ -207,17 +264,23 @@ public final class EntityOcclusionManager implements Listener {
 
     private void clearViewerState(Player player) {
         UUID viewerId = player.getUniqueId();
-        ConcurrentHashMap<UUID, Entity> hidden = hiddenByViewer.remove(viewerId);
-        if (hidden != null) {
-            for (Entity entity : hidden.values()) {
-                if (entity != null && entity.isValid()) {
-                    player.showEntity(plugin, entity);
-                    showTransitions.increment();
-                }
-            }
-        }
+        revealHiddenEntities(player);
         candidatesByViewer.remove(viewerId);
         candidateOrderByViewer.remove(viewerId);
+    }
+
+    private void revealHiddenEntities(Player player) {
+        UUID viewerId = player.getUniqueId();
+        ConcurrentHashMap<UUID, Entity> hidden = hiddenByViewer.remove(viewerId);
+        if (hidden == null) {
+            return;
+        }
+        for (Entity entity : hidden.values()) {
+            if (entity != null && entity.isValid()) {
+                player.showEntity(plugin, entity);
+                showTransitions.increment();
+            }
+        }
     }
 
     private void refresh(Player viewer) {
@@ -349,6 +412,10 @@ public final class EntityOcclusionManager implements Listener {
                 + ", checks=" + entitiesChecked.sum()
                 + ", scans=" + scanCount
                 + ", hide/show=" + hideTransitions.sum() + "/" + showTransitions.sum()
-                + ", avg/max scan=" + averageMicros + "/" + maxMicros + "us";
+                + ", avg/max scan=" + averageMicros + "/" + maxMicros + "us"
+                + ", track-events=" + trackEvents.sum()
+                + ", track-raycasts=" + trackEventRaycasts.sum()
+                + ", track-event avg/max=" + (trackEvents.sum() == 0 ? 0 : trackEventTimeNanos.sum() / trackEvents.sum() / 1_000L)
+                + "/" + trackEventMaxNanos.get() / 1_000L + "us";
     }
 }
